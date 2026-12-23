@@ -1,0 +1,78 @@
+import { describe, expect, it, test } from 'vitest'
+import { classifyFamily, classifyLevel, extractJobSkills, extractYears, findSkills, htmlToText, parseLocation, resolveSkill } from '../shared/extract'
+
+const slugs = (t: string, company?: string) => extractJobSkills(t, company).map((s) => s.slug).sort()
+
+describe('findSkills', () => {
+  test.each([
+    ['Own our go-to-market plan and go above and beyond', []],
+    ['Experience in Java, Go or Rust', ['go', 'java', 'rust']],
+    ['Golang services', ['go']],
+    ['JavaScript only', ['javascript']],
+    ['We react quickly and express ideas clearly', []],
+    ['You excel at communication and rest well', []],
+    ['R&D team, Series C funding', []],
+    ['Python, R, SQL', ['python', 'r', 'sql']],
+    ['Strong in C, C++ and Java', ['c', 'cpp', 'java']],
+    ['Mobile apps in React Native', ['reactnative']],
+    ['Deploy to k8s on AWS', ['aws', 'kubernetes']],
+    ['Node.js, Next.js, and .NET.', ['dotnet', 'nextjs', 'nodejs']],
+    ['We help customers be more agile, efficient and happy', []],
+    ['A spark joy moment', []],
+  ])('%s', (text, expected) => expect(findSkills(text).sort()).toEqual(expected))
+})
+
+describe('extractJobSkills', () => {
+  it('separates must-haves from nice-to-haves by section', () => {
+    const got = extractJobSkills('Requirements\n- Python and SQL\nNice to have\n- Docker')
+    expect(got.find((s) => s.slug === 'python')?.required).toBe(true)
+    expect(got.find((s) => s.slug === 'docker')?.required).toBe(false)
+  })
+  it('reads "is a plus" inside a sentence, without affecting the next sentence', () => {
+    const got = extractJobSkills('- Docker is a plus. Java is essential.')
+    expect(got.find((s) => s.slug === 'docker')?.required).toBe(false)
+    expect(got.find((s) => s.slug === 'java')?.required).toBe(true)
+  })
+  it('groups either/or lists, and lets a standalone mention override the group', () => {
+    const got = extractJobSkills('- One of Java, Python or Go\n- Deep Java knowledge')
+    expect(got.find((s) => s.slug === 'java')?.grp).toBeNull()
+    expect(got.find((s) => s.slug === 'python')?.grp).toBe(got.find((s) => s.slug === 'go')?.grp)
+    expect(got.find((s) => s.slug === 'python')?.grp).not.toBeNull()
+  })
+  it('ignores company boilerplate', () => {
+    expect(slugs('About us\nOur platform runs on Kafka and Redis.\nRequirements\n- Java')).toEqual(['java'])
+    expect(slugs('MongoDB is a leader.\nRequirements\n- Java', 'MongoDB')).toEqual(['java'])
+    expect(slugs('Requirements\n- MongoDB', 'MongoDB')).toEqual(['mongodb'])
+  })
+})
+
+test.each([
+  ['Requirements\n- 3+ years of experience', { min: 3, max: null }],
+  ['Requirements\n- 2 - 4 years experience in Java', { min: 2, max: 4 }],
+  ['Requirements\n- 0 to 1 yrs of experience', { min: 0, max: 1 }],
+  ['Total experience 7+ years', { min: 7, max: null }],
+  ['We have been around for 25 years.', null],
+  ['No numbers here', null],
+])('extractYears: %s', (text, expected) => expect(extractYears(text)).toEqual(expected))
+
+test.each([
+  ['Senior Software Engineer', 1, 'senior'], ['Software Engineer Intern', null, 'intern'], ['Software Engineer', 1, 'fresher'], ['Software Engineer', 3, 'junior'],
+  ['Software Engineer', 5, 'mid'], ['Software Engineer', 8, 'senior'], ['Software Engineer', null, null], ['SDE I', null, 'fresher'], ['SDE II', null, 'junior'], ['Internal Tools Engineer', null, null],
+] as const)('classifyLevel: %s, %s years', (title, years, expected) => expect(classifyLevel(title, years)).toBe(expected))
+
+test.each([
+  ['Machine Learning Engineer', 'ml'], ['Full Stack Developer', 'fullstack'], ['SDE 2', 'software'], ['Site Reliability Engineer', 'devops'], ['Android Developer', 'mobile'],
+  ['Data Analyst', 'analytics'], ['Sales Engineer', null], ['Product Manager, AI', null], ['Mechanical Engineer', null], ['Talent Partner', null],
+])('classifyFamily: %s', (title, expected) => expect(classifyFamily(title)).toBe(expected))
+
+test('parseLocation', () => {
+  expect(parseLocation('Bangalore; Gurugram')).toEqual({ india: true, cities: ['Bengaluru', 'Delhi NCR'], remote: false })
+  expect(parseLocation('Remote - India')).toEqual({ india: true, cities: [], remote: true })
+  expect(parseLocation('Indianapolis, Indiana').india).toBe(false)
+})
+test('htmlToText strips markup, scripts and double encoding', () => {
+  expect(htmlToText('&lt;p&gt;Hi &amp;amp; bye&lt;/p&gt;')).toBe('Hi & bye')
+  expect(htmlToText('<script>alert(1)</script><ul><li>One</li><li><p>Two</p></li></ul>')).toBe('- One\n\n- Two')
+  expect(htmlToText('&#99999999;ok')).toBe('ok')
+})
+test('resolveSkill accepts aliases in any case', () => { expect(resolveSkill('K8s')).toBe('kubernetes'); expect(resolveSkill('nonsense')).toBeUndefined() })
