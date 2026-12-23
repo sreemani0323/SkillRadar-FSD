@@ -182,6 +182,23 @@ test('asks whether you applied, and marks a skill you already have', async ({ pa
   await expect(page.getByText('You’ve applied to 1 job.')).toBeVisible()
 })
 
+test('shows a first save even when an older read of the job arrives after it', async ({ page }) => {
+  await page.goto('/jobs')
+  await page.getByRole('link', { name: /Frontend Developer/ }).click()
+  await expect(page.getByRole('button', { name: 'Save for later' })).toBeVisible()
+  let readBeforeSave = () => {}, saved = () => {}
+  const stale = new Promise<void>((r) => { readBeforeSave = r }), done = new Promise<void>((r) => { saved = r })
+  let reads = 0
+  await page.route(/\/api\/jobs\/\d+$/, async (route) => {
+    const response = await route.fetch()
+    if (reads++ === 0) { readBeforeSave(); await done; await new Promise((r) => setTimeout(r, 300)) }
+    await route.fulfill({ response }).catch(() => {}) // the page may have given up on it, which is the point
+  })
+  await page.route('**/api/applications', async (route) => { await stale; const response = await route.fetch(); await route.fulfill({ response }); saved() })
+  await page.getByRole('button', { name: 'Save for later' }).click()
+  await expect(page.getByRole('link', { name: 'In your tracker' })).toBeVisible()
+})
+
 test('says what went wrong when the server is unreachable', async ({ page }) => {
   await page.route('**/api/pool', (r) => r.abort())
   await page.goto('/')

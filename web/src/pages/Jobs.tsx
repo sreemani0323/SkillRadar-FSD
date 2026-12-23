@@ -48,7 +48,12 @@ function Detail({ id, focus }: { id: string; focus: boolean }) {
       if (!user) await guest.mutateAsync()
       return api('/applications', 'POST', { jobId: Number(id), stage })
     },
-    onSuccess: () => Promise.all([qc.invalidateQueries({ queryKey: ['job', id] }), qc.invalidateQueries({ queryKey: ['applications'] })]),
+    onSuccess: async () => {
+      // Signing in as a guest already started re-reading this job. That read may predate the save, and
+      // invalidating alone would settle for it, so drop it first.
+      await qc.cancelQueries({ queryKey: ['job', id] })
+      await Promise.all([qc.invalidateQueries({ queryKey: ['job', id] }), qc.invalidateQueries({ queryKey: ['applications'] })])
+    },
   })
   useEffect(() => { if (focus) heading.current?.focus({ preventScroll: true }) }, [job?.id, focus])
   if (error) return <ErrorNote error={error} retry={() => void refetch()} />
