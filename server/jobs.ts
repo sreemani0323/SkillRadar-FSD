@@ -45,6 +45,14 @@ export async function searchJobs(db: Db, filters: JobFilters, opts: { sort: 'mat
   return { total, page: opts.page, pages: Math.max(1, Math.ceil(total / PAGE_SIZE)), jobs: page.map((r) => ({ ...byId.get(r.id), skills: r.skills, score: r.score })) }
 }
 
+/** Every open job with just enough to score and list it, so the browser can answer each tap without a request. */
+export async function jobPool(db: Db) {
+  const { where, params } = filterSql({})
+  const { rows } = await db.query<{ skills: JobSkill[] }>(`select j.id, j.title, j.family, j.level, j.min_years as "minYears", j.max_years as "maxYears", j.location, j.remote, j.posted_at as "postedAt", c.name as company, ${SKILLS_JSON}
+    from jobs j join companies c on c.id = j.company_id where ${where} order by j.posted_at desc, j.id desc`, params)
+  return rows.filter((r) => judgeable(r.skills)).map((r) => ({ ...r, skills: r.skills.map((k) => [k.slug, k.required ? 1 : 0, k.grp] as const) }))
+}
+
 export async function getJob(db: Db, id: number) {
   const { rows } = await db.query(`select ${JOB_COLUMNS}, j.description, ${SKILLS_JSON} from jobs j join companies c on c.id = j.company_id where j.id = $1`, [id])
   return rows[0] ?? null

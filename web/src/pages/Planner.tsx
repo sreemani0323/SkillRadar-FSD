@@ -1,34 +1,52 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
-import { useState, type CSSProperties } from 'react'
+import { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router'
-import { FAMILIES, skillName, type Family } from '../../../shared/taxonomy'
-import type { Plan } from '../../../shared/match'
+import type { Plan, PlanStep } from '../../../shared/match'
+import { closure, FAMILIES, skillName, type Family } from '../../../shared/taxonomy'
 import { api, plural, useOverview, useSkills } from '../api'
-import { ErrorNote, Loading, SkillPicker } from '../ui'
+import { Field } from '../Field'
+import { fitAll, inScope, lastVisit, usePool, type Fit } from '../fit'
+import { ErrorNote, JobRow, Loading, SkillPicker } from '../ui'
 
-const EXAMPLE = ['python', 'sql', 'git']
-const EFFORT = { 1: 'Days to learn', 2: 'Weeks to learn', 3: 'Months to learn' } as const
+const EFFORT = { 1: 'days', 2: 'weeks', 3: 'months' } as const
 
-function Route({ plan, onKnow }: { plan: Plan; onKnow: (slug: string) => void }) {
-  // The line's thickness is the number of strong matches at that point, so it widens as jobs open up.
-  const most = Math.max(1, plan.steps.at(-1)?.strongMatches ?? plan.strongNow)
-  const width = (n: number) => `${6 + 20 * (n / most)}px`
+function Next({ plan, trying, onTry, onKnow, scope }: { plan: Plan; trying: string | null; onTry: (slug: string | null) => void; onKnow: (slug: string) => void; scope: string }) {
+  const [first, ...rest] = plan.steps
+  if (!first) return <section className="next"><h2>Nothing left to add</h2><p>You already cover what these {plural(plan.jobs, 'job')} ask for. Time to apply.</p></section>
+  const gain = (s: PlanStep) => s.gained > 0 ? `+${plural(s.gained, 'strong fit')}` : 'Moves you closer'
   return (
-    <ol className="route" key={plan.steps.map((s) => s.slug).join()}>
-      <li className="stop start" style={{ '--out': width(plan.strongNow) } as CSSProperties}>
-        <div className="stop-text"><h3>You today</h3><p className="reach">{plural(plan.strongNow, 'strong match', 'strong matches')}</p></div>
-      </li>
-      {plan.steps.map((s, i) => (
-        <li className="stop" key={s.slug} style={{ '--in': width(i ? plan.steps[i - 1]!.strongMatches : plan.strongNow), '--out': width(s.strongMatches), '--i': i + 1 } as CSSProperties}>
-          <div className="stop-text">
-            <h3><Link to={`/jobs?skill=${s.slug}`}>{skillName(s.slug)}</Link></h3>
-            <p className="reach">{s.strongMatches}{s.gained > 0 && <span className="gain"> (+{s.gained})</span>}</p>
-            <p className="quiet">{EFFORT[s.effort]}<br />In {plural(s.mentions, 'posting')}{s.buildsOn.length > 0 && <><br />Builds on {s.buildsOn.map(skillName).join(' and ')}</>}</p>
-            <button className="link" onClick={() => onKnow(s.slug)}>I know this</button>
-          </div>
-        </li>
-      ))}
-    </ol>
+    <section className="next" aria-labelledby="next">
+      <h2 id="next">Learn next: <mark>{skillName(first.slug)}</mark></h2>
+      <p>{first.gained > 0 ? <>It would add <strong>{plural(first.gained, 'strong fit')}</strong>, taking you from {plan.strongNow} to {first.strongMatches}.</> : <>It won’t add a strong fit alone, but it moves you closer to more jobs than any other skill.</>} {plural(first.mentions, 'job')} here {first.mentions === 1 ? 'asks' : 'ask'} for it. If you already code, expect it to take a few {EFFORT[first.effort]}.</p>
+      <div className="actions">
+        <button className="button" aria-pressed={trying === first.slug} onClick={() => onTry(trying === first.slug ? null : first.slug)}>{trying === first.slug ? 'Stop preview' : 'Preview it on the chart'}</button>
+        <button className="button plain" onClick={() => onKnow(first.slug)}>I know this already</button>
+      </div>
+      {rest.length > 0 && (
+        <>
+          <h3>Then</h3>
+          <ol className="path">{rest.map((s) => (
+            <li key={s.slug}><Link to={`/jobs?skill=${s.slug}${scope}`}>{skillName(s.slug)}</Link><span>{gain(s)}</span><span className="quiet">{s.buildsOn.length > 0 ? `After ${s.buildsOn.map(skillName).join(' and ')}, a few ${EFFORT[s.effort]}` : `A few ${EFFORT[s.effort]}`}</span></li>
+          ))}</ol>
+        </>
+      )}
+      <details>
+        <summary>How this is worked out</summary>
+        <p>A strong fit means you cover at least 60% of what a posting asks for. Must-haves count fully and nice-to-haves about a third. “Java, Python or Go” is one requirement that any of the three satisfies, and knowing Spring Boot implies Java. Postings that name fewer than three skills are left out, because they say too little to judge.</p>
+        <p>Each step is the skill that raises coverage most across {plural(plan.jobs, 'posting')}, given the steps before it. Choosing this way always reaches at least 63% of the best possible gain. Learning times are rough guesses.</p>
+        <p>Skills are read from posting text by rules, so expect some misses. It can’t judge how well you know something.</p>
+      </details>
+    </section>
+  )
+}
+
+function Jobs({ title, fits, note, more }: { title: string; fits: Fit[]; note: string; more?: string }) {
+  return (
+    <section>
+      <h2>{title}</h2>
+      {fits.length ? <ul className="job-list">{fits.slice(0, 5).map((f) => <JobRow key={f.job.id} job={f.job} score={f.score} away={f.away} to={`/jobs/${f.job.id}`} />)}</ul> : <p className="quiet">{note}</p>}
+      {more && fits.length > 0 && <p className="after"><Link to={more}>See all jobs, best fit first</Link></p>}
+    </section>
   )
 }
 
@@ -36,48 +54,78 @@ export default function Planner() {
   const { skills, setSkills, ready, error: saveError } = useSkills()
   const [family, setFamily] = useState<Family | ''>('')
   const [early, setEarly] = useState(true)
+  const [trying, setTrying] = useState<string | null>(null)
   const { data: overview } = useOverview()
-  const example = skills.length === 0
-  const mine = example ? EXAMPLE : skills
+  const pool = usePool()
+  const known = useMemo(() => closure(skills), [skills])
+  const scoped = useMemo(() => inScope(pool.data ?? [], family, early), [pool.data, family, early])
+  const fits = useMemo(() => fitAll(scoped, known), [scoped, known])
+  const preview = useMemo(() => trying && !known.has(trying) ? { slug: trying, fits: fitAll(scoped, new Set(known).add(trying)) } : null, [scoped, known, trying])
+  const best = useMemo(() => [...fits].sort((a, b) => b.score - a.score || b.job.postedAt.localeCompare(a.job.postedAt)), [fits])
+  const strong = best.filter((f) => f.strong)
+  const near = best.filter((f) => f.away)
+  const started = skills.length > 0
+
+  const settled = useDeferredValue(skills)
   const { data: plan, error, refetch, isFetching } = useQuery({
-    queryKey: ['plan', mine, family, early], enabled: ready, placeholderData: keepPreviousData, staleTime: 300_000,
-    queryFn: () => api<Plan>('/plan', 'POST', { skills: mine, early, ...(family ? { family } : {}) }),
+    queryKey: ['plan', settled, family, early], enabled: ready && started, placeholderData: keepPreviousData, staleTime: 300_000,
+    queryFn: () => api<Plan>('/plan', 'POST', { skills: settled, early, ...(family ? { family } : {}) }),
   })
-  const last = plan?.steps.at(-1)
+
+  // On a phone the answer sits below the skills, so a short version follows along until it's on screen.
+  const result = useRef<HTMLElement>(null)
+  const [seen, setSeen] = useState(true)
+  useEffect(() => {
+    const watch = new IntersectionObserver(([e]) => setSeen(e!.isIntersecting || e!.boundingClientRect.top < 0), { rootMargin: '0px 0px -120px' })
+    watch.observe(result.current!)
+    return () => watch.disconnect()
+  }, [])
+  const scrollToResult = () => result.current?.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' })
+
+  const count = preview ? preview.fits.filter((f) => f.strong).length : strong.length
+  const headline = !started ? `${scoped.length ? plural(scoped.length, 'open job') : 'Open jobs'}, none filled in yet`
+    : count ? `${plural(count, 'job')} ${preview ? `would fit with ${skillName(preview.slug)}` : `${count === 1 ? 'fits' : 'fit'} your skills`}`
+    : near.length ? `${plural(near.length, 'job')} ${near.length === 1 ? 'is' : 'are'} 1 skill away` : 'Keep going, add what else you know'
+  const fresh = lastVisit ? strong.filter((f) => new Date(f.job.postedAt) > lastVisit!).length : 0
+  const scope = `${early ? '&level=early' : ''}${family ? `&family=${family}` : ''}`
   return (
     <>
-      <section className="intro">
-        <h1>Which skill should you learn next?</h1>
-        <p>{overview ? `SkillRadar reads ${plural(overview.jobs, 'open tech job')} in India, straight from ${overview.companies} companies’ own job boards,` : 'SkillRadar reads open tech jobs in India'} and works out the order that opens up the most of them.</p>
-      </section>
-      <section className="inputs">
-        <SkillPicker value={skills} onChange={setSkills} resume />
-        <div className="choices">
-          <label>Kind of role<select value={family} onChange={(e) => setFamily(e.target.value as Family | '')}><option value="">Any tech role</option>{overview?.families.map((f) => <option key={f.family} value={f.family}>{FAMILIES[f.family]} ({f.jobs})</option>)}</select></label>
-          <label className="check"><input type="checkbox" checked={early} onChange={(e) => setEarly(e.target.checked)} />Only early-career jobs (up to 3 years, or not stated)</label>
+      <div className="home">
+        <section className="ask">
+          <h1>Which tech jobs fit you today?</h1>
+          <p className="lead">Tap what you know. We check it against {overview ? plural(overview.jobs, 'open job') : 'open tech jobs'} in India{overview && `, from ${overview.companies} companies’ own job boards`}.</p>
+          <SkillPicker value={skills} onChange={(s) => { setTrying(null); setSkills(s) }} />
+          <ErrorNote error={saveError} />
+        </section>
+        <section className="answer" ref={result} aria-label="Your fit">
+          <div className="answer-head">
+            <h2 aria-live="polite">{headline}</h2>
+            {fresh > 0 && <p>{plural(fresh, 'strong fit')} posted since your last visit.</p>}
+          </div>
+          <ErrorNote error={pool.error} retry={() => void pool.refetch()} />
+          {pool.isPending && <Loading what="open jobs" />}
+          <Field fits={fits} trying={preview} />
+          <div className="scope">
+            <label>Role<select value={family} onChange={(e) => setFamily(e.target.value as Family | '')}><option value="">Any tech role</option>{overview?.families.map((f) => <option key={f.family} value={f.family}>{FAMILIES[f.family]}</option>)}</select></label>
+            <label>Experience<select value={early ? 'early' : 'all'} onChange={(e) => setEarly(e.target.value === 'early')}><option value="early">Up to 3 years, or not stated</option><option value="all">Any</option></select></label>
+          </div>
+        </section>
+      </div>
+      {started && (
+        <div className="follow">
+          <div aria-busy={isFetching}>
+            <ErrorNote error={error} retry={() => void refetch()} />
+            {!plan && !error && <Loading what="your next skill" />}
+            {plan && plan.jobs > 0 && <Next plan={plan} trying={trying} scope={scope} onKnow={(s) => { setTrying(null); setSkills([...skills, s]) }} onTry={(s) => { setTrying(s); if (s) scrollToResult() }} />}
+            {plan?.jobs === 0 && <p>No open jobs fit those choices right now. Pick another role, or any experience.</p>}
+          </div>
+          <div className="lists">
+            <Jobs title="Strong fits" fits={strong} note="None yet. The jobs below are the closest." more={`/jobs?${scope.slice(1)}`} />
+            <Jobs title="1 skill away" fits={near} note={strong.length ? 'Nothing is exactly one skill away right now.' : 'Add a few more skills to see what’s close.'} />
+          </div>
         </div>
-        <ErrorNote error={saveError} />
-      </section>
-      <section className="plan" aria-busy={isFetching} aria-live="polite">
-        <h2>{example ? 'An example, starting from Python, SQL and Git' : last ? `From ${plan!.strongNow} to ${plural(last.strongMatches, 'strong match', 'strong matches')} in ${plural(plan!.steps.length, 'skill')}` : 'Your route'}</h2>
-        {example && <p className="quiet">Add your own skills above to replace it.</p>}
-        <ErrorNote error={error} retry={() => void refetch()} />
-        {!plan && !error && <Loading what="your route" />}
-        {plan && plan.jobs === 0 && <p>No open jobs fit those choices right now. Pick another kind of role, or include senior jobs.</p>}
-        {plan && plan.jobs > 0 && (
-          <>
-            <Route plan={plan} onKnow={(s) => setSkills([...skills, s])} />
-            {!plan.steps.length && <p>You already cover what these {plural(plan.jobs, 'job')} ask for. Time to apply.</p>}
-            <p className="after"><Link className="button" to={`/jobs?${new URLSearchParams({ ...(early && { level: 'early' }), ...(family && { family }) })}`}>See jobs by match</Link></p>
-            <details>
-              <summary>How this is worked out</summary>
-              <p>A strong match means you cover at least 60% of what a posting asks for. Must-haves count fully and nice-to-haves about a third. “Java, Python or Go” counts as one requirement that any of the three satisfies, and knowing Spring Boot implies Java. Postings that name fewer than three skills are left out, because they say too little to judge.</p>
-              <p>Each stop is the skill that raises coverage most across {plural(plan.jobs, 'posting')}, given every stop before it. Choosing this way is guaranteed to reach at least 63% of the best possible gain, and is usually much closer. Learning times are rough guesses for someone who can already program.</p>
-              <p>Skills are read from posting text by rules, so expect some misses. It can’t judge how well you know something, or what isn’t written down.</p>
-            </details>
-          </>
-        )}
-      </section>
+      )}
+      {started && !seen && <button className="peek" onClick={scrollToResult}>{headline}<span>See them</span></button>}
     </>
   )
 }

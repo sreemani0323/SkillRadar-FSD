@@ -1,3 +1,5 @@
+import { closure } from '../shared/taxonomy'
+import { score, units } from '../shared/match'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { createApp } from '../server/app'
 import { migrate, type Db } from '../server/db'
@@ -59,6 +61,15 @@ describe('jobs', () => {
     expect((await client()('GET', '/jobs/abc')).status).toBe(400)
     expect((await client()('GET', '/jobs/999999')).status).toBe(404)
     expect((await client()('GET', '/jobs/99999999999')).status).toBe(400)
+  })
+  it('gives the browser a pool that scores the same as the server', async () => {
+    const pool = (await client()('GET', '/pool')).body.jobs
+    const { jobs } = (await client()('GET', '/jobs?skills=python,sql,git')).body
+    const judged = jobs.filter((j: any) => j.score !== null)
+    expect(judged.length).toBeGreaterThan(0)
+    expect(pool.map((j: any) => j.id).sort()).toEqual(judged.map((j: any) => j.id).sort())
+    const known = closure(['python', 'sql', 'git'])
+    for (const j of judged) expect(score(units(pool.find((p: any) => p.id === j.id).skills.map(([slug, required, grp]: any) => ({ slug, required: Boolean(required), grp }))), known)).toBeCloseTo(j.score)
   })
   it('stores employer HTML as plain text', async () => {
     const { body } = await client()('GET', '/jobs?q=frontend')

@@ -23,7 +23,25 @@ What was decided, why, and where it falls short.
 - Knowing Spring Boot implies Java, transitively.
 - Postings naming fewer than three skills aren't scored. Before that rule, a senior SAP role that happened to mention one common skill topped the list at 100%.
 
-There is one implementation, in `shared/match.ts`. The server ranks with it and the browser explains with it, so they can't disagree. Sorting by match scores every filtered job in memory, which is fine for thousands. At hundreds of thousands it should move to a precomputed table or into SQL.
+There is one implementation, in `shared/match.ts`. The server ranks with it and the browser draws the bubble chart with it, so they can't disagree; a test compares the two. Sorting by match scores every filtered job in memory, which is fine for thousands. At hundreds of thousands it should move to a precomputed table or into SQL.
+
+## The interface
+
+**Who it's for.** A final-year student or new graduate in India, often on a phone, asking "am I good enough, and what do I do today?". Their attention is short and their confidence may be low, so each screen answers one question and never says "fail".
+
+| Finding | What it led to |
+|---|---|
+| Duolingo gained about 20% more daily users by [delaying sign-up](https://review.firstround.com/the-tenets-of-a-b-testing-from-duolingos-master-growth-hacker) | The full answer comes first. Saving a job makes a guest account; registering is optional |
+| Job seekers [read the title first and skim the requirements](https://www.theladders.com/career-advice/shedding-light-on-the-job-search) | Titles lead every row. Requirements are a list of filled and empty bubbles, not a paragraph |
+| Under [0.1 s feels instant](https://www.nngroup.com/articles/website-response-times/), and 1 s keeps a train of thought | Jobs are scored in the browser, so a tap needs no request. Loading text waits 0.4 s, so quick loads don't flicker |
+| Effort rises [as a goal gets closer](https://business.columbia.edu/faculty/research/goal-gradient-hypothesis-resurrected-purchase-acceleration-illusionary-goal) | "1 skill away" jobs name the missing skill, and one next skill stands out |
+| Recognising is easier than recalling | Common skills are there to tap; typing is for the rest |
+
+**The look** is an OMR answer sheet, which every Indian student has filled in: white paper, green print, blue pen. A filled bubble always means "you have this". Highlighter yellow has one meaning, the skill to learn next. The theme is light only.
+
+**Honest wording.** A match covers skills, not experience, so a well-matched job that asks for more than three years says so instead of "strong fit".
+
+**Not known yet.** These choices follow published findings. They haven't been tested with this app's own users, and watching five students use it would be the best next step.
 
 ## Extracting skills
 

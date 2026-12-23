@@ -1,4 +1,4 @@
-import { closure, SKILLS, type Skill } from './taxonomy'
+import { closure, SKILL_BY_SLUG, SKILLS, type Skill } from './taxonomy'
 import type { JobSkill } from './extract'
 
 /** A nice-to-have counts for about a third of a must-have. */
@@ -10,7 +10,7 @@ export const TARGET = 0.6
 export const MIN_UNITS = 3
 export const judgeable = (skills: JobSkill[]) => units(skills).length >= MIN_UNITS
 
-interface Unit { weight: number; options: string[] }
+export interface Unit { weight: number; options: string[] }
 
 /** Collapses a job's rows into scoring units: either/or groups count once. */
 export function units(skills: JobSkill[]): Unit[] {
@@ -49,6 +49,14 @@ export function explain(skills: JobSkill[], mine: Iterable<string>): Explained {
     missing: gaps.filter((u) => u.weight === 1).map((u) => u.options),
     missingPreferred: gaps.filter((u) => u.weight < 1).map((u) => u.options),
   }
+}
+
+export const isStrong = (s: number | null) => s !== null && s >= TARGET - 1e-9
+
+/** The single skill that would make this job a strong match, quickest to learn first. Null if it takes more than one. */
+export function oneSkillAway(jobUnits: Unit[], known: ReadonlySet<string>): string | null {
+  const gaps = jobUnits.filter((u) => !u.options.some((o) => known.has(o))).flatMap((u) => u.options)
+  return gaps.filter((g) => isStrong(score(jobUnits, new Set(known).add(g)))).sort((a, b) => SKILL_BY_SLUG.get(a)!.effort - SKILL_BY_SLUG.get(b)!.effort)[0] ?? null
 }
 
 export interface PlanStep { slug: string; effort: Skill['effort']; strongMatches: number; gained: number; mentions: number; /** Prerequisites not yet covered at this point. */ buildsOn: string[] }

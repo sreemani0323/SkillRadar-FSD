@@ -6,7 +6,7 @@ import { z } from 'zod'
 import type { Db } from './db'
 import { checkPassword, currentUser, decoyHash, endSession, hashPassword, publicUser, startSession, type User } from './auth'
 import { familySchema, filterSql, filtersSchema, skillsSchema } from './filters'
-import { getJob, searchJobs, skillRows } from './jobs'
+import { getJob, jobPool, searchJobs, skillRows } from './jobs'
 import { judgeable, plan } from '../shared/match'
 import { STAGES } from '../shared/taxonomy'
 
@@ -123,6 +123,7 @@ export function createApp(db: Db) {
     const filters = parse(filtersSchema, Object.fromEntries(Object.entries(query).filter(([, v]) => v !== '')))
     return c.json(await searchJobs(db, filters, { sort, page, mine: (await currentUser(c, db))?.skills ?? skills }))
   })
+  app.get('/pool', async (c) => { const jobs = await jobPool(db); cached(c); return c.json({ jobs }) })
   app.get('/jobs/:id', async (c) => {
     const job = (await getJob(db, parse(idSchema, c.req.param('id')))) ?? fail(404, 'That job is no longer in our records')
     const user = await currentUser(c, db)
