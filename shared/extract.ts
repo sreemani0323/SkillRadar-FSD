@@ -21,6 +21,21 @@ export function resolveSkill(term: string): string | undefined {
   return SKILLS.find((k) => k.slug === t || k.name.toLowerCase() === t || k.aliases.includes(t))?.slug
 }
 
+/** Reads a typed list such as "Python, React and SQL". Only exact names count; the rest come back as `unknown`. */
+export function parseSkillList(text: string): { slugs: string[]; unknown: string[] } {
+  const slugs = new Set<string>(), unknown: string[] = []
+  for (const raw of text.split(/[,;\r\n]+/)) {
+    const part = raw.trim().replace(/^and\s+/i, '')
+    if (!part) continue
+    for (const name of resolveSkill(part) ? [part] : part.split(/\s+and\s+/i)) {
+      const slug = resolveSkill(name)
+      if (slug) slugs.add(slug)
+      else unknown.push(name)
+    }
+  }
+  return { slugs: [...slugs], unknown }
+}
+
 type Section = 'body' | 'required' | 'preferred' | 'ignore'
 const PREFERRED = /nice[- ]to[- ]have|good[- ]to[- ]have|great[- ]to[- ]have|preferred|bonus|brownie|(?:is|are|be|would be) (?:a |an )?(?:big |huge |strong |added |definite )?(?:plus|advantage)|\bplus(?:es)?\s*[:.)]?$/i
 const IGNORE = /^(?:about (?!the (?:role|job|position|team))|who we are|our (?:story|mission|culture|values|benefits)|benefits|perks|what we offer|why (?:join|work|you)|equal (?:opportunity|employment)|compensation|life at|diversity|privacy|disclaimer)/i
