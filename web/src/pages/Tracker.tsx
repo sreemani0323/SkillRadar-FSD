@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import { Link } from 'react-router'
 import { STAGES, type Stage } from '../../../shared/taxonomy'
-import { ago, api, useMe, type Application } from '../api'
+import { ago, api, plural, useMe, type Application } from '../api'
 import { AuthPanel, Empty, ErrorNote, Loading } from '../ui'
 
 const NAMES: Record<Stage, string> = { saved: 'Saved', applied: 'Applied', interview: 'Interview', offer: 'Offer', rejected: 'Not selected' }
@@ -10,6 +10,7 @@ type Board = { applications: Application[]; reached: Partial<Record<Stage, numbe
 
 function Card({ app, change, remove }: { app: Application; change: (c: { stage?: Stage; notes?: string }) => void; remove: () => void }) {
   const [notes, setNotes] = useState<string | null>(null)
+  const waiting = app.stage === 'applied' ? Math.floor((Date.now() - new Date(app.updatedAt).getTime()) / 86_400_000) : 0
   return (
     <li className="card" draggable={notes === null} onDragStart={(e) => { e.dataTransfer.setData('text/plain', String(app.id)); e.dataTransfer.effectAllowed = 'move' }}>
       <h3>{app.jobId ? <Link to={`/jobs/${app.jobId}`}>{app.title}</Link> : app.url ? <a href={app.url} target="_blank" rel="noopener noreferrer">{app.title}</a> : app.title}</h3>
@@ -20,7 +21,7 @@ function Card({ app, change, remove }: { app: Application; change: (c: { stage?:
           <button className="button">Save notes</button> <button type="button" className="link" onClick={() => setNotes(null)}>Cancel</button>
         </form>
       )}
-      <p className="quiet">Updated {ago(app.updatedAt)}</p>
+      {waiting >= 7 ? <p className="nudge">No news for {waiting} days. A short, polite follow-up can help.</p> : <p className="quiet">Updated {ago(app.updatedAt)}</p>}
       <div className="card-actions">
         <select aria-label={`Stage for ${app.title}`} value={app.stage} onChange={(e) => change({ stage: e.target.value as Stage })}>{STAGES.map((s) => <option key={s} value={s}>{NAMES[s]}</option>)}</select>
         {notes === null && <button className="link" onClick={() => setNotes(app.notes)}>{app.notes ? 'Edit notes' : 'Add notes'}</button>}
@@ -60,12 +61,12 @@ export default function Tracker() {
   const add = useMutation({ mutationFn: (input: object) => api('/applications', 'POST', input), onSuccess: () => { setAdding(false); void refresh() } })
 
   if (isPending) return <Loading what="tracker" />
-  if (!user) return <AuthPanel reason="The tracker keeps your applications, so it needs somewhere to save them." />
+  if (!user) return <AuthPanel reason="Keep every application in one place and see when to follow up. It needs somewhere to save them." />
   const apps = data?.applications ?? []
   const reached = (s: Stage) => data?.reached[s] ?? 0
   return (
     <>
-      <div className="title-row"><h1>Tracker</h1><button className="button" onClick={() => setAdding(!adding)}>{adding ? 'Cancel' : 'Add application'}</button></div>
+      <div className="title-row"><h1>Your applications</h1><button className="button" onClick={() => setAdding(!adding)}>{adding ? 'Cancel' : 'Add application'}</button></div>
       {adding && (
         <form className="add" onSubmit={(e) => { e.preventDefault(); add.mutate(Object.fromEntries([...new FormData(e.currentTarget)].filter(([, v]) => v !== ''))) }}>
           <label>Job title<input name="title" required maxLength={200} autoFocus /></label>
@@ -79,10 +80,10 @@ export default function Tracker() {
       <ErrorNote error={error} retry={() => void refetch()} />
       <ErrorNote error={change.error ?? remove.error} />
       {!data && !error && <Loading what="applications" />}
-      {data && !apps.length && !adding && <Empty title="Nothing tracked yet"><p>Open a job and choose “Track this job”, or add one you found elsewhere.</p><Link className="button" to="/jobs">Browse jobs</Link></Empty>}
+      {data && !apps.length && !adding && <Empty title="Nothing tracked yet"><p>Save a job from the list, or add one you found elsewhere. You’ll see here when it’s time to follow up.</p><Link className="button" to="/jobs">Browse jobs</Link></Empty>}
       {apps.length > 0 && (
         <>
-          {reached('applied') > 0 && <p>You’ve applied to {reached('applied')}. {reached('interview')} reached an interview and {reached('offer')} became {reached('offer') === 1 ? 'an offer' : 'offers'}.</p>}
+          {reached('applied') > 0 && <p className="lead">You’ve applied to {plural(reached('applied'), 'job')}{reached('interview') > 0 && <>, and {reached('interview')} led to an interview</>}.{reached('offer') > 0 && <> You have {plural(reached('offer'), 'offer')}.</>}</p>}
           <div className="board">
             {STAGES.map((s) => {
               const cards = apps.filter((a) => a.stage === s)

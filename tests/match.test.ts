@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { JobSkill } from '../shared/extract'
-import { explain, judgeable, objective, plan, score, units } from '../shared/match'
+import { explain, judgeable, objective, oneSkillAway, plan, score, units } from '../shared/match'
 import { closure, SKILL_BY_SLUG, SKILLS } from '../shared/taxonomy'
 
 const need = (...slugs: string[]): JobSkill[] => slugs.map((slug) => ({ slug, required: true, grp: null }))
@@ -29,6 +29,18 @@ describe('score', () => {
   it('explains itself', () => {
     const e = explain([...need('javascript', 'sql'), { slug: 'aws', required: false, grp: null }], ['react'])
     expect(e).toMatchObject({ have: [['javascript']], missing: [['sql']], missingPreferred: [['aws']] })
+  })
+})
+
+describe('oneSkillAway', () => {
+  const job = units(need('java', 'sql', 'spring', 'aws', 'git'))
+  it('names a skill that is enough on its own', () => {
+    const missing = oneSkillAway(job, new Set(['java', 'sql']))!
+    expect(score(job, new Set(['java', 'sql', missing]))).toBeGreaterThanOrEqual(0.6)
+  })
+  it('stays quiet when it takes more than one, or none', () => {
+    expect(oneSkillAway(job, new Set(['java']))).toBeNull()
+    expect(oneSkillAway(units(need('java')), new Set(['java']))).toBeNull()
   })
 })
 

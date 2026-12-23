@@ -15,7 +15,7 @@ export default function News() {
   return (
     <>
       <h1>News about these skills</h1>
-      <p>Popular Hacker News stories from the last month whose headline mentions a skill SkillRadar tracks.</p>
+      <p className="lead">Popular Hacker News stories from the last month whose headline mentions a skill SkillRadar tracks.</p>
       {skills.length > 0 && <label className="check"><input type="checkbox" checked={mineOnly} onChange={(e) => setMineOnly(e.target.checked)} />Only skills I have</label>}
       <ErrorNote error={error} retry={() => void refetch()} />
       {!data && !error && <Loading what="stories" />}

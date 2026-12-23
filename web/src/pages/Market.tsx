@@ -3,7 +3,7 @@ import { useState } from 'react'
 import { Link } from 'react-router'
 import { closure, FAMILIES, LEVELS, skillName } from '../../../shared/taxonomy'
 import { api, percent, plural, useSkills } from '../api'
-import { ErrorNote, Loading } from '../ui'
+import { Bubble, ErrorNote, Loading } from '../ui'
 
 interface Market {
   jobs: number
@@ -33,38 +33,44 @@ function Trend({ name, points, max }: { name: string; points: { month: string; s
 export default function Market() {
   const [family, setFamily] = useState('')
   const [level, setLevel] = useState('')
+  const [all, setAll] = useState(false)
   const { skills: mine } = useSkills()
   const known = closure(mine)
   const { data, error, refetch } = useQuery({ queryKey: ['market', family, level], placeholderData: keepPreviousData, staleTime: 300_000, queryFn: () => api<Market>(`/market?${new URLSearchParams({ ...(family && { family }), ...(level && { level }) })}`) })
   // A share of a handful of postings is noise, so thin months are left out.
   const months = data ? [...new Map(data.months.map((m) => [m.month, m.total]))].filter(([, total]) => total >= 15) : []
-  const trends = data?.skills.slice(0, 8).map((s) => ({ slug: s.slug, points: months.map(([month, total]) => { const jobs = data.months.find((m) => m.month === month && m.slug === s.slug)?.jobs ?? 0; return { month, total, jobs, share: jobs / total } }) })) ?? []
+  const trends = data?.skills.slice(0, 6).map((s) => ({ slug: s.slug, points: months.map(([month, total]) => { const jobs = data.months.find((m) => m.month === month && m.slug === s.slug)?.jobs ?? 0; return { month, total, jobs, share: jobs / total } }) })) ?? []
   const max = Math.max(0.01, ...trends.flatMap((t) => t.points.map((p) => p.share)))
-  const top = data?.skills[0]?.jobs ?? 1
+  const top = data?.skills.slice(0, 10) ?? []
   return (
     <>
-      <h1>What the market asks for</h1>
+      <h1>What employers ask for</h1>
+      <p className="lead">Out of every 10 open jobs, how many ask for each skill.</p>
       <div className="filters">
         <label>Role<select value={family} onChange={(e) => setFamily(e.target.value)}><option value="">Any role</option>{Object.entries(FAMILIES).map(([v, t]) => <option key={v} value={v}>{t}</option>)}</select></label>
-        <label>Level<select value={level} onChange={(e) => setLevel(e.target.value)}><option value="">Any level</option>{Object.entries(LEVELS).map(([v, t]) => <option key={v} value={v}>{t}</option>)}</select></label>
+        <label>Experience<select value={level} onChange={(e) => setLevel(e.target.value)}><option value="">Any</option>{Object.entries(LEVELS).map(([v, t]) => <option key={v} value={v}>{t}</option>)}</select></label>
       </div>
       <ErrorNote error={error} retry={() => void refetch()} />
-      {!data && !error && <Loading what="market data" />}
+      {!data && !error && <Loading what="skill demand" />}
       {data?.jobs === 0 && <p>No open jobs fit those choices right now.</p>}
       {data && data.jobs > 0 && (
         <>
           <section>
-            <h2>Most requested skills in {plural(data.jobs, 'open job')}</h2>
-            <p className="key"><span className="swatch solid" /> Must-have <span className="swatch light" /> Nice to have {known.size > 0 && <><span className="tick">✓</span> You have it</>}</p>
-            <table className="bars">
+            <h2>Most requested in {plural(data.jobs, 'open job')}</h2>
+            <p>{known.size ? <>You have <strong>{top.filter((s) => known.has(s.slug)).length} of the top {top.length}</strong>. Yours are in blue.</> : <><Link to="/">Add your skills</Link> to see which of these you already have.</>}</p>
+            <table className="demand">
               <thead className="sr"><tr><th>Skill</th><th>Share of jobs</th></tr></thead>
-              <tbody>{data.skills.map((s) => (
-                <tr key={s.slug} title={`${s.jobs} jobs: ${s.required} must-have, ${s.jobs - s.required} nice to have`}>
-                  <th scope="row"><Link to={`/jobs?skill=${s.slug}${family && `&family=${family}`}${level && `&level=${level}`}`}>{skillName(s.slug)}</Link>{known.has(s.slug) && <span className="tick" title="You have it"> ✓</span>}</th>
-                  <td><span className="bar" aria-hidden="true"><span className="solid" style={{ width: percent(s.required / top) }} /><span className="light" style={{ width: percent((s.jobs - s.required) / top) }} /></span><span className="value">{percent(s.jobs / data.jobs)}</span></td>
-                </tr>
-              ))}</tbody>
+              <tbody>{data.skills.slice(0, all ? undefined : 12).map((s) => {
+                const share = s.jobs / data.jobs
+                return (
+                  <tr key={s.slug} className={known.has(s.slug) ? 'mine' : ''} title={`${s.jobs} jobs: ${s.required} must-have, ${s.jobs - s.required} nice to have`}>
+                    <th scope="row"><Link to={`/jobs?skill=${s.slug}${family && `&family=${family}`}${level && `&level=${level}`}`}>{skillName(s.slug)}</Link>{known.has(s.slug) && <span className="sr"> (you have this)</span>}</th>
+                    <td><span className="ten" aria-hidden="true">{Array.from({ length: 10 }, (_, i) => <Bubble key={i} value={share * 10 - i} />)}</span><span className="value">{percent(share)}</span></td>
+                  </tr>
+                )
+              })}</tbody>
             </table>
+            {!all && data.skills.length > 12 && <button className="button plain" onClick={() => setAll(true)}>Show {data.skills.length - 12} more</button>}
           </section>
           {months.length >= 2 && (
             <section>
@@ -75,9 +81,9 @@ export default function Market() {
           )}
           {data.pairs.length > 0 && (
             <section>
-              <h2>Skills that travel together</h2>
-              <p className="quiet">Pairs that appear in the same posting far more often than chance would explain.</p>
-              <ul className="pairs">{data.pairs.map((p) => <li key={p.a + p.b}><strong>{skillName(p.a)}</strong> and <strong>{skillName(p.b)}</strong><span className="quiet">{p.lift} times as often as chance, in {plural(p.jobs, 'job')}</span></li>)}</ul>
+              <h2>Skills asked for together</h2>
+              <p className="quiet">Learn one of these and the other is a natural next step. Employers pair them far more often than chance.</p>
+              <ul className="pairs">{data.pairs.slice(0, 9).map((p) => <li key={p.a + p.b}><strong>{skillName(p.a)}</strong> and <strong>{skillName(p.b)}</strong><span className="quiet">{p.lift} times as often as chance, in {plural(p.jobs, 'job')}</span></li>)}</ul>
             </section>
           )}
         </>

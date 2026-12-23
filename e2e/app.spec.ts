@@ -1,7 +1,8 @@
 import AxeBuilder from '@axe-core/playwright'
 import { expect, test, type Page } from '@playwright/test'
 
-const addSkill = async (page: Page, text: string) => { await page.getByRole('combobox', { name: 'Skills you have' }).fill(text); await page.keyboard.press('Enter') }
+const addSkill = async (page: Page, text: string) => { await page.getByRole('combobox', { name: 'Add another skill' }).fill(text); await page.keyboard.press('Enter') }
+const mine = (page: Page) => page.getByRole('group', { name: 'Your skills' }).getByRole('button', { pressed: true })
 const email = () => `e2e-${Math.random().toString(36).slice(2)}@example.com`
 
 /** The smallest valid PDF that contains some text. */
@@ -15,40 +16,47 @@ function pdf(text: string) {
   return Buffer.from(out, 'latin1')
 }
 
+async function scan(page: Page) {
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  const { violations } = await new AxeBuilder({ page }).analyze()
+  expect(violations.map((v) => `${v.id} ${v.nodes[0]?.target}`)).toEqual([])
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), 'scrolls sideways').toBeLessThanOrEqual(0)
+}
+
 test.beforeEach(({ page }) => {
   page.on('pageerror', (e) => { throw e })
 })
 
-test('plans a route from typed skills and remembers them', async ({ page }) => {
+test('answers typed skills and remembers them', async ({ page }) => {
   await page.goto('/')
-  await expect(page.getByRole('heading', { name: /An example/ })).toBeVisible()
+  await expect(page.getByRole('heading', { name: /none filled in yet/ })).toBeVisible()
   await addSkill(page, 'postgres')
-  await expect(page.getByRole('heading', { name: /strong match|Your route/ })).toBeVisible()
-  await expect(page.getByRole('button', { name: 'Remove PostgreSQL' })).toBeVisible()
-  await page.getByRole('button', { name: 'I know this' }).first().click()
-  await expect(page.locator('.chip')).toHaveCount(2)
+  await expect(page.getByRole('heading', { name: /^Learn next/ })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'PostgreSQL', pressed: true })).toBeVisible()
+  await page.getByRole('button', { name: 'I know this already' }).click()
+  await expect(mine(page)).toHaveCount(2)
   await page.reload()
-  await expect(page.locator('.chip')).toHaveCount(2)
+  await expect(mine(page)).toHaveCount(2)
 })
 
 test('accepts a pasted list of skills', async ({ page }) => {
   await page.goto('/')
-  const box = page.getByRole('combobox', { name: 'Skills you have' })
+  const box = page.getByRole('combobox', { name: 'Add another skill' })
   const paste = (text: string) => box.evaluate((el, t) => {
     const clipboardData = new DataTransfer()
     clipboardData.setData('text/plain', t)
     el.dispatchEvent(new ClipboardEvent('paste', { clipboardData, bubbles: true, cancelable: true }))
   }, text)
   await box.fill('Python, React, SQL, Basket weaving')
-  await expect(page.locator('.chip')).toHaveCount(3)
+  await expect(mine(page)).toHaveCount(3)
   await expect(box).toHaveValue('')
   await expect(page.getByText('doesn’t track “Basket weaving” yet')).toBeVisible()
   await paste('Docker\nGit\nReact')
-  await expect(page.locator('.chip')).toHaveCount(5)
+  await expect(mine(page)).toHaveCount(5)
   // What a phone keyboard does: the comma arrives as text, with no keydown.
   await box.fill('postg')
   await box.fill('postg,')
-  await expect(page.getByRole('button', { name: 'Remove PostgreSQL' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'PostgreSQL', pressed: true })).toBeVisible()
 })
 
 test('reads a résumé PDF without uploading it', async ({ page }) => {
@@ -56,8 +64,8 @@ test('reads a résumé PDF without uploading it', async ({ page }) => {
   page.on('request', (r) => { if (r.method() === 'POST') posts.push(r.postData() ?? '') })
   await page.goto('/')
   await page.getByLabel('Résumé file').setInputFiles({ name: 'cv.pdf', mimeType: 'application/pdf', buffer: pdf('Zyxwvut Sharma. Built web apps in React and Node.js with Docker on AWS') })
-  await expect(page.getByText('Added 4 from cv.pdf')).toBeVisible()
-  await expect(page.getByRole('button', { name: 'Remove Node.js' })).toBeVisible()
+  await expect(page.getByText('Filled in 4 from cv.pdf')).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Node.js', pressed: true })).toBeVisible()
   expect(posts.join()).not.toContain('Zyxwvut')
   await page.getByLabel('Résumé file').setInputFiles({ name: 'cv.png', mimeType: 'image/png', buffer: Buffer.from('x') })
   await expect(page.getByText('Choose a PDF or a text file.')).toBeVisible()
@@ -69,9 +77,9 @@ test('finds a job, explains the match, and tracks it in one click', async ({ pag
   await page.goto('/jobs')
   await page.getByRole('searchbox').fill('frontend')
   await page.getByRole('link', { name: /Frontend Developer/ }).click()
-  await expect(page.getByRole('heading', { name: 'You cover 33% of what it asks for' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'You have 1 of the 3 skills it asks for' })).toBeVisible()
   expect(await page.evaluate(() => (window as any).__xss)).toBeUndefined()
-  await page.getByRole('button', { name: 'Track this job' }).click()
+  await page.getByRole('button', { name: 'Save for later' }).click()
   await page.getByRole('link', { name: 'In your tracker' }).click()
   await page.getByLabel('Stage for Frontend Developer').selectOption('interview')
   await expect(page.getByRole('region', { name: 'Interview' }).getByText('Frontend Developer')).toBeVisible()
@@ -122,22 +130,60 @@ test('creates, pauses and deletes an alert', async ({ page }) => {
   await expect(page.getByText('Python in Hyderabad')).toHaveCount(0)
 })
 
-const READY: Record<string, string> = { '/': 'You today', '/jobs': '6 open jobs', '/jobs?q=zzz': 'No open jobs fit', '/market': 'Most requested', '/tracker': 'Continue as guest', '/alerts': 'Continue as guest', '/news': 'PostgreSQL 19', '/account': 'Create an account', '/nowhere': 'no page here' }
+const READY: Record<string, string> = { '/': 'none filled in yet', '/jobs': '6 open jobs', '/jobs?q=zzz': 'No open jobs fit', '/market': 'Most requested', '/tracker': 'Continue as guest', '/alerts': 'Continue as guest', '/news': 'PostgreSQL 19', '/account': 'Create an account', '/nowhere': 'no page here' }
 for (const [path, ready] of Object.entries(READY)) {
   test(`${path} is accessible and fits the screen`, async ({ page }) => {
     await page.goto(path)
     await expect(page.getByText(ready).first()).toBeVisible()
-    for (const colorScheme of ['light', 'dark'] as const) {
-      await page.emulateMedia({ colorScheme, reducedMotion: 'reduce' })
-      const { violations } = await new AxeBuilder({ page }).analyze()
-      expect(violations.map((v) => `${colorScheme}: ${v.id} ${v.nodes[0]?.target}`)).toEqual([])
-      expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), 'scrolls sideways').toBeLessThanOrEqual(0)
-    }
+    await scan(page)
   })
 }
 
+test('stays light for people whose device is dark', async ({ page }) => {
+  await page.emulateMedia({ colorScheme: 'dark' })
+  await page.goto('/')
+  await expect(page.locator('body')).toHaveCSS('background-color', 'rgb(255, 255, 255)')
+  await expect(page.getByRole('combobox', { name: 'Add another skill' })).toHaveCSS('background-color', 'rgb(255, 255, 255)')
+})
+
+test('taps fill skills in, move the chart and lead to a job', async ({ page, isMobile }) => {
+  await page.goto('/')
+  const python = page.getByRole('button', { name: 'Python', exact: true })
+  await python.click()
+  await expect(python).toHaveAttribute('aria-pressed', 'true')
+  await page.getByRole('button', { name: 'SQL', exact: true }).click()
+  await page.getByRole('button', { name: 'Preview it on the chart' }).click()
+  await expect(page.getByRole('button', { name: 'Stop preview' })).toBeVisible()
+  await expect(page.getByText(/^Yellow bubbles are jobs/)).toBeVisible()
+  await scan(page)
+  if (isMobile) await page.locator('.dot').first().tap()
+  else await page.locator('.dot').first().hover()
+  const link = page.locator('.field-note a')
+  await expect(link).toBeVisible()
+  const title = await link.innerText()
+  if (isMobile) await link.click()
+  else await page.locator('.dot').first().click()
+  await expect(page.getByRole('article').getByRole('heading', { name: title })).toBeVisible()
+  await scan(page)
+})
+
+test('asks whether you applied, and marks a skill you already have', async ({ page, context }) => {
+  await page.goto('/jobs')
+  await page.getByRole('link', { name: /Frontend Developer/ }).click()
+  await page.getByRole('button', { name: /^I know / }).first().click()
+  await expect(page.getByRole('heading', { name: /^You have [1-9]/ })).toBeVisible()
+  await context.route((u) => u.hostname !== '127.0.0.1', (r) => r.fulfill({ body: 'elsewhere' }))
+  const opened = context.waitForEvent('page')
+  await page.getByRole('link', { name: /^Apply at/ }).click()
+  await (await opened).close()
+  await page.getByRole('button', { name: 'Yes, track it' }).click()
+  await page.getByRole('link', { name: 'In your tracker' }).click()
+  await expect(page.getByRole('region', { name: 'Applied' }).getByText('Frontend Developer')).toBeVisible()
+  await expect(page.getByText('You’ve applied to 1 job.')).toBeVisible()
+})
+
 test('says what went wrong when the server is unreachable', async ({ page }) => {
-  await page.route('**/api/plan', (r) => r.abort())
+  await page.route('**/api/pool', (r) => r.abort())
   await page.goto('/')
   await expect(page.getByRole('alert')).toContainText('Can’t reach the server', { timeout: 15_000 })
 })

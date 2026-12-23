@@ -1,12 +1,14 @@
 # SkillRadar
 
-**Which skill should you learn next?** Enter what you know, or drop in a résumé. SkillRadar reads live tech job postings in India and works out the order of skills that opens up the most of them.
+**Which tech jobs fit you today?** Tap the skills you have, or drop in a résumé. SkillRadar checks them against live tech job postings in India, shows which ones fit, and works out what to learn next.
 
-![The planner](docs/plan.png)
+**Live:** https://skill-radar-fsd-3ch7.vercel.app
 
-- **Plan**: an optimised route of up to five skills, with the number of jobs you'd strongly match after each one.
+![Skills on the left; on the right, every open job as a bubble placed by how well it fits](docs/plan.png)
+
+- **Your fit**: every open job is one bubble, placed by how much of it you cover. Tap a skill and the bubbles move. Below are the jobs that fit, the ones a single skill away, and an optimised route of up to five skills to learn.
 - **Jobs**: search and filters over live postings, ranked by how much of each one you cover, with the gaps spelled out.
-- **Market**: what's asked for, how that shifts by month, and which skills appear together.
+- **Demand**: what's asked for, how that shifts by month, and which skills appear together.
 - **Tracker and alerts**: an application board with history, and notifications when new jobs fit. One click as a guest; register later and keep everything.
 - **News**: Hacker News stories about the skills it tracks.
 
