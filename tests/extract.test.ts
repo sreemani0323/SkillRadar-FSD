@@ -1,5 +1,5 @@
 import { describe, expect, it, test } from 'vitest'
-import { classifyFamily, classifyLevel, extractJobSkills, extractYears, findSkills, htmlToText, parseLocation, resolveSkill } from '../shared/extract'
+import { classifyFamily, classifyLevel, extractJobSkills, extractYears, findSkills, htmlToText, parseLocation, parseSkillList, resolveSkill } from '../shared/extract'
 
 const slugs = (t: string, company?: string) => extractJobSkills(t, company).map((s) => s.slug).sort()
 
@@ -75,4 +75,12 @@ test('htmlToText strips markup, scripts and double encoding', () => {
   expect(htmlToText('<script>alert(1)</script><ul><li>One</li><li><p>Two</p></li></ul>')).toBe('- One\n\n- Two')
   expect(htmlToText('&#99999999;ok')).toBe('ok')
 })
+test.each([
+  ['Python, React, SQL', ['python', 'react', 'sql'], []],
+  ['k8s; HTML,, css,\nand Git', ['kubernetes', 'html', 'css', 'git'], []],
+  ['Java, SQL and Git', ['java', 'sql', 'git'], []],
+  ['Python, python, Basket weaving', ['python'], ['Basket weaving']],
+  [' , ', [], []],
+])('parseSkillList reads %j', (text, slugs, unknown) => { expect(parseSkillList(text)).toEqual({ slugs, unknown }) })
+
 test('resolveSkill accepts aliases in any case', () => { expect(resolveSkill('K8s')).toBe('kubernetes'); expect(resolveSkill('nonsense')).toBeUndefined() })

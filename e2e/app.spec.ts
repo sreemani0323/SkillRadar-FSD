@@ -31,6 +31,26 @@ test('plans a route from typed skills and remembers them', async ({ page }) => {
   await expect(page.locator('.chip')).toHaveCount(2)
 })
 
+test('accepts a pasted list of skills', async ({ page }) => {
+  await page.goto('/')
+  const box = page.getByRole('combobox', { name: 'Skills you have' })
+  const paste = (text: string) => box.evaluate((el, t) => {
+    const clipboardData = new DataTransfer()
+    clipboardData.setData('text/plain', t)
+    el.dispatchEvent(new ClipboardEvent('paste', { clipboardData, bubbles: true, cancelable: true }))
+  }, text)
+  await box.fill('Python, React, SQL, Basket weaving')
+  await expect(page.locator('.chip')).toHaveCount(3)
+  await expect(box).toHaveValue('')
+  await expect(page.getByText('doesn’t track “Basket weaving” yet')).toBeVisible()
+  await paste('Docker\nGit\nReact')
+  await expect(page.locator('.chip')).toHaveCount(5)
+  // What a phone keyboard does: the comma arrives as text, with no keydown.
+  await box.fill('postg')
+  await box.fill('postg,')
+  await expect(page.getByRole('button', { name: 'Remove PostgreSQL' })).toBeVisible()
+})
+
 test('reads a résumé PDF without uploading it', async ({ page }) => {
   const posts: string[] = []
   page.on('request', (r) => { if (r.method() === 'POST') posts.push(r.postData() ?? '') })

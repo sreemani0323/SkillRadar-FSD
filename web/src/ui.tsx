@@ -1,4 +1,5 @@
 import { useId, useMemo, useRef, useState, type ReactNode } from 'react'
+import { parseSkillList } from '../../shared/extract'
 import { SKILLS, skillName } from '../../shared/taxonomy'
 import { useAuth } from './api'
 import { skillsFromFile } from './resume'
@@ -27,6 +28,21 @@ export function SkillPicker({ value, onChange, resume = false }: { value: string
     return SKILLS.filter((k) => !value.includes(k.slug)).map((k) => ({ k, r: rank(k) })).filter((x) => x.r < 9).sort((a, b) => a.r - b.r).slice(0, 7).map((x) => x.k)
   }, [text, value])
   const add = (slug: string) => { onChange([...value, slug]); setText(''); setActive(0); setNote(null) }
+  const addList = (list: string) => {
+    const { slugs, unknown } = parseSkillList(list)
+    const fresh = slugs.filter((s) => !value.includes(s))
+    if (fresh.length) onChange([...value, ...fresh])
+    setText(''); setActive(0)
+    setNote(unknown.length ? { ok: false, text: `SkillRadar doesn’t track ${unknown.map((u) => `“${u}”`).join(', ')} yet` } : null)
+  }
+  const type = (next: string) => {
+    // Phone keyboards send no usable keydown for a comma, so it is handled here as well.
+    const [first, ...rest] = next.split(/[,;]/)
+    if (!rest.length) { setText(next); setActive(0) }
+    else if (rest.some((r) => r.trim())) addList(next)
+    else if (options[active]) add(options[active].slug)
+    else setText(first!)
+  }
   const read = async (f: File) => {
     setReading(true); setNote(null)
     try {
@@ -42,7 +58,12 @@ export function SkillPicker({ value, onChange, resume = false }: { value: string
         {value.map((s) => <span className="chip" key={s}>{skillName(s)}<button aria-label={`Remove ${skillName(s)}`} onClick={() => onChange(value.filter((v) => v !== s))}>×</button></span>)}
         <input id={id} value={text} placeholder={value.length ? 'Add another' : 'Python, React, SQL'} autoComplete="off" role="combobox" aria-expanded={options.length > 0} aria-controls={`${id}-list`}
           aria-activedescendant={options[active] ? `${id}-${active}` : undefined}
-          onChange={(e) => { setText(e.target.value); setActive(0) }}
+          onChange={(e) => type(e.target.value)}
+          onPaste={(e) => {
+            // A text input drops line breaks, which would join one-per-line skills together.
+            const pasted = e.clipboardData.getData('text')
+            if (/[\r\n]/.test(pasted.trim())) { e.preventDefault(); addList(`${text}${pasted}`) }
+          }}
           onKeyDown={(e) => {
             if (e.key === 'ArrowDown') { e.preventDefault(); setActive((a) => Math.min(a + 1, options.length - 1)) }
             else if (e.key === 'ArrowUp') { e.preventDefault(); setActive((a) => Math.max(a - 1, 0)) }
