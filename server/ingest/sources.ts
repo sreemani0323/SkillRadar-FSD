@@ -34,6 +34,17 @@ export const BOARDS: Board[] = [
   b('smartrecruiters', 'Eurofins', 'Eurofins', 'eurofins'), b('smartrecruiters', 'Blend360', 'Blend360', 'blend360'),
   b('smartrecruiters', 'WesternDigital', 'Western Digital', 'westerndigital'), b('smartrecruiters', 'Continental', 'Continental', 'continental'),
   b('smartrecruiters', 'HitachiSolutions', 'Hitachi Solutions', 'hitachisolutions'), b('smartrecruiters', 'Unacademy', 'Unacademy', 'unacademy'),
+  // Added for people starting out: each had an opening for 0–1 years, or at least two for up to 3 years or unstated.
+  b('greenhouse', 'cloudsek', 'CloudSEK'), b('greenhouse', 'enterpret', 'Enterpret'), b('greenhouse', 'aqr', 'AQR'),
+  b('greenhouse', 'anaplan', 'Anaplan'), b('greenhouse', 'imc', 'IMC Trading'), b('greenhouse', 'point72', 'Point72'),
+  b('greenhouse', 'cloudflare', 'Cloudflare'), b('greenhouse', 'alphasense', 'AlphaSense'), b('greenhouse', 'gleanwork', 'Glean', 'glean'),
+  b('greenhouse', 'towerresearchcapital', 'Tower Research Capital', 'towerresearch'), b('greenhouse', 'smartsheet', 'Smartsheet'),
+  b('greenhouse', 'showpad', 'Showpad'), b('greenhouse', 'nasuni', 'Nasuni'), b('greenhouse', '66degrees', '66degrees'),
+  b('lever', 'Wayground', 'Wayground', 'wayground'), b('lever', 'gohighlevel', 'HighLevel', 'highlevel'),
+  b('lever', 'safe', 'Safe Security', 'safesecurity'), b('lever', 'extremenetworks', 'Extreme Networks'),
+  b('ashby', 'aiprise', 'AiPrise'), b('ashby', 'lyzr', 'Lyzr'), b('ashby', 'uptimeai', 'UptimeAI'), b('ashby', 'bolna', 'Bolna'),
+  b('smartrecruiters', 'PHONEPELIMITED', 'PhonePe', 'phonepe'), b('smartrecruiters', 'Ixigo', 'ixigo', 'ixigo'),
+  b('smartrecruiters', 'Sutherland', 'Sutherland', 'sutherland'),
 ]
 
 type OnePage = Exclude<Ats, 'smartrecruiters'>

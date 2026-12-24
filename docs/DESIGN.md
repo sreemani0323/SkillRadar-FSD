@@ -45,7 +45,9 @@ There is one implementation, in `shared/match.ts`. The server ranks with it and 
 
 ## Extracting skills
 
-Rules, not a language model: free, instant, reproducible and testable. Ambiguous words get their own patterns, so "Go" doesn't match "go-to-market" and "R" doesn't match "R&D". Section headings decide whether something is required, preferred or company boilerplate.
+Rules, not a language model: free, instant, reproducible and testable. Ambiguous words get their own patterns, so "Go" doesn't match "go-to-market" and "R" doesn't match "R&D". Section headings decide whether something is required, preferred, a duty or company boilerplate.
+
+**A bug worth remembering.** Any skill named outside the nice-to-haves used to count as a must-have. One frontend role for beginners asked for six skills and was scored on ten, because its introduction mentions the company's Android and Flutter kits. Now a posting's own requirements list is the authority, unless it names fewer than three skills.
 
 **Limits.** It only knows the skills in `shared/taxonomy.ts` and it misses paraphrases. Accuracy has been checked by reading samples and by unit tests, not measured on a labelled set. That would be the first thing to add.
 
@@ -57,7 +59,7 @@ Rules, not a language model: free, instant, reproducible and testable. Ambiguous
 - **Deduplicated**: repeat postings of one opening in the same city are stored but counted once.
 - **Alerts**: each has a watermark, moved in the same transaction that writes the notification, so overlapping runs can't notify twice.
 
-**Coverage.** These boards lean senior. Few postings are explicitly for freshers, so the app also offers "up to 3 years, or not stated". Companies on Workday or their own career sites are missing.
+**Coverage.** These boards lean senior. Few postings are explicitly for freshers, so the app also offers "up to 3 years, or not stated". 25 of the 92 boards were added because they had early-career openings. Fresher roles go stale quickly, so that list needs a review every few months. Boards on Workable were left out because its API throttles after a few requests. Companies on Workday or their own career sites are missing.
 
 ## Security
 
