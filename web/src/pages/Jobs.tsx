@@ -29,7 +29,7 @@ function Asks({ job }: { job: JobDetail }) {
     <section className="fit">
       <h3>You have {have} of the {plural(us.length, 'skill')} it asks for</h3>
       <p className={s !== null && isStrong(s) ? 'yes' : 'quiet'}>{s === null ? 'This posting names too few skills to judge the fit.' : verdict(s, oneSkillAway(us, known), job.minYears)}</p>
-      <div className="fit-lists">{sheet('Must have', us.filter((u) => u.weight === 1))}{sheet('Nice to have', us.filter((u) => u.weight < 1))}</div>
+      <div className="fit-lists">{sheet('Must have', us.filter((u) => u.weight === 1))}{sheet('Nice to have, or mentioned', us.filter((u) => u.weight < 1))}</div>
       {have < us.length && <p className="quiet">Know one of these already? Tap it to fill it in.</p>}
     </section>
   )

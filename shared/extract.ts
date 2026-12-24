@@ -1,3 +1,4 @@
+import { MIN_UNITS } from './match'
 import { SKILLS, type Family, type Level } from './taxonomy'
 
 /** A skill found in a posting. Rows sharing a `grp` are alternatives: "Java, Python or Go". */
@@ -36,10 +37,11 @@ export function parseSkillList(text: string): { slugs: string[]; unknown: string
   return { slugs: [...slugs], unknown }
 }
 
-type Section = 'body' | 'required' | 'preferred' | 'ignore'
+type Section = 'body' | 'duties' | 'required' | 'preferred' | 'ignore'
 const PREFERRED = /nice[- ]to[- ]have|good[- ]to[- ]have|great[- ]to[- ]have|preferred|bonus|brownie|(?:is|are|be|would be) (?:a |an )?(?:big |huge |strong |added |definite )?(?:plus|advantage)|\bplus(?:es)?\s*[:.)]?$/i
 const IGNORE = /^(?:about (?!the (?:role|job|position|team))|who we are|our (?:story|mission|culture|values|benefits)|benefits|perks|what we offer|why (?:join|work|you)|equal (?:opportunity|employment)|compensation|life at|diversity|privacy|disclaimer)/i
-const REQUIRED = /requirement|qualification|must[- ]have|what (?:you|we)(?:['’]ll| will)? (?:need|bring|look|are looking|expect)|what we(?:['’]re| are) looking|who you are|you have|you should|skills|about you|experience|responsibilit|what you|the role|the job|your role|day[- ]to[- ]day/i
+const REQUIRED = /requirement|qualification|must[- ]have|what (?:you|we)(?:['’]ll| will)? (?:need|bring|look|are looking|expect)|what we(?:['’]re| are) looking|who you are|you have|you should|skills|about you|experience/i
+const DUTIES = /responsibilit|what you|the role|the job|your role|role overview|day[- ]to[- ]day/i
 const isHeading = (line: string) => line.length <= 70 && !/^[-•*]/.test(line) && !/[.,;]$/.test(line) && line.split(/\s+/).length <= 10
 
 /** Splits a posting into lines, each labelled by the kind of section it sits in. */
@@ -53,6 +55,7 @@ export function sections(text: string): { line: string; section: Section }[] {
       if (PREFERRED.test(line)) current = 'preferred'
       else if (IGNORE.test(line)) current = 'ignore'
       else if (REQUIRED.test(line)) current = 'required'
+      else if (DUTIES.test(line)) current = 'duties'
     }
     out.push({ line, section: current })
   }
@@ -61,9 +64,18 @@ export function sections(text: string): { line: string; section: Section }[] {
 
 const ALTERNATIVES = /\bor\b|\bone of\b|\bany of\b|\bsuch as\b|\be\.g\b|\blike\b|\beither\b|\bsimilar\b|\bequivalent\b/i
 
-/** Reads skills from a posting, separating must-haves, nice-to-haves and either/or lists. */
+/** How firmly a posting asks for a skill. Earlier beats later when it's mentioned more than once. */
+const TIERS = ['required', 'preferred', 'mentioned'] as const
+type Tier = (typeof TIERS)[number]
+
+/**
+ * Reads skills from a posting, separating must-haves, nice-to-haves and either/or lists.
+ *
+ * A posting's own requirements list is the authority. Skills that only turn up in the company pitch or the
+ * duties are must-haves just when there is no such list, or it names too little to judge a match by.
+ */
 export function extractJobSkills(text: string, company = ''): JobSkill[] {
-  const found = new Map<string, JobSkill>()
+  const found = new Map<string, { tier: Tier; grp: number | null }>()
   let nextGroup = 1
   const own = company.toLowerCase()
   for (const { line, section } of sections(text)) {
@@ -77,16 +89,15 @@ export function extractJobSkills(text: string, company = ''): JobSkill[] {
         return re.test(sentence)
       }).map(({ skill }) => skill)
       if (!hits.length) continue
-      const required = section !== 'preferred' && !PREFERRED.test(sentence)
+      const tier: Tier = section === 'preferred' || PREFERRED.test(sentence) ? 'preferred' : section === 'required' ? 'required' : 'mentioned'
       const byCategory = Map.groupBy(hits, (k) => k.category)
       for (const group of byCategory.values()) {
         const grp = group.length > 1 && ALTERNATIVES.test(sentence) ? nextGroup++ : null
         for (const { slug } of group) {
           const prev = found.get(slug)
-          // The strictest mention wins: required beats preferred, standalone beats either/or.
-          if (!prev) found.set(slug, { slug, required, grp })
-          else if (required && !prev.required) found.set(slug, { slug, required, grp })
-          else if (required === prev.required && grp === null) prev.grp = null
+          // Within a tier, a standalone mention wins over an either/or one.
+          if (!prev || TIERS.indexOf(tier) < TIERS.indexOf(prev.tier)) found.set(slug, { tier, grp })
+          else if (tier === prev.tier && grp === null) prev.grp = null
         }
       }
     }
@@ -95,7 +106,8 @@ export function extractJobSkills(text: string, company = ''): JobSkill[] {
   const sizes = new Map<number, number>()
   for (const f of found.values()) if (f.grp !== null) sizes.set(f.grp, (sizes.get(f.grp) ?? 0) + 1)
   for (const f of found.values()) if (f.grp !== null && sizes.get(f.grp) === 1) f.grp = null
-  return [...found.values()]
+  const listed = new Set([...found].filter(([, f]) => f.tier === 'required').map(([slug, f]) => f.grp ?? slug)).size
+  return [...found].map(([slug, { tier, grp }]) => ({ slug, grp, required: tier === 'required' || (tier === 'mentioned' && listed < MIN_UNITS) }))
 }
 
 const YEARS = /(\d{1,2})\s*(?:\+|plus)?\s*(?:(?:-|–|—|to)\s*(\d{1,2})\s*\+?\s*)?(?:years?|yrs?)\b/gi

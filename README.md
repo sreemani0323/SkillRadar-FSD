@@ -12,7 +12,7 @@
 - **Tracker and alerts**: an application board with history, and notifications when new jobs fit. One click as a guest; register later and keep everything.
 - **News**: Hacker News stories about the skills it tracks.
 
-Every number comes from real postings. They are read from the public job-board APIs of 67 company boards (Greenhouse, Lever, Ashby and SmartRecruiters). Nothing is scraped and no API keys are needed.
+Every number comes from real postings. They are read from the public job-board APIs of 92 company boards (Greenhouse, Lever, Ashby and SmartRecruiters). Nothing is scraped and no API keys are needed.
 
 ## Run it
 
