@@ -6,7 +6,7 @@ import { BOARDS, fetchBoard, fetchJson, type Board, type Fetcher, type RawJob } 
 import { filterSql, type JobFilters } from '../filters'
 
 /** Bump when extraction rules change, so unchanged postings are read again. */
-const EXTRACTOR_VERSION = 1
+const EXTRACTOR_VERSION = 2
 
 export interface SourceResult { company: string; ok: boolean; fetched: number; kept: number; added: number; updated: number; closed: number; error?: string }
 

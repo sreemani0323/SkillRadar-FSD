@@ -39,6 +39,16 @@ describe('extractJobSkills', () => {
     expect(got.find((s) => s.slug === 'python')?.grp).toBe(got.find((s) => s.slug === 'go')?.grp)
     expect(got.find((s) => s.slug === 'python')?.grp).not.toBeNull()
   })
+  it('trusts the requirements list over the pitch and the duties', () => {
+    const got = extractJobSkills("Customers embed our Flutter and React Native SDKs.\nWhat you'll do\n- Pick up backend work in Python\nMust-have\n- JavaScript and React\n- CSS\nNice-to-have\n- Flutter")
+    expect(got.filter((s) => s.required).map((s) => s.slug).sort()).toEqual(['css', 'javascript', 'react'])
+    expect(got.filter((s) => !s.required).map((s) => s.slug).sort()).toEqual(['flutter', 'python', 'reactnative'])
+  })
+  it('falls back to the whole posting when the requirements say too little', () => {
+    const got = extractJobSkills('The role\n- Build services in Java with Kafka\nQualifications\n- Degree in computing, and some SQL')
+    expect(got.every((s) => s.required)).toBe(true)
+    expect(got.map((s) => s.slug).sort()).toEqual(['java', 'kafka', 'sql'])
+  })
   it('ignores company boilerplate', () => {
     expect(slugs('About us\nOur platform runs on Kafka and Redis.\nRequirements\n- Java')).toEqual(['java'])
     expect(slugs('MongoDB is a leader.\nRequirements\n- Java', 'MongoDB')).toEqual(['java'])
