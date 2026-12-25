@@ -56,6 +56,18 @@ describe('plan', () => {
     expect(both.map((s) => s.slug)).toEqual(['docker', 'kubernetes', 'helm', 'aws'])
     expect(plan([need('kubernetes')], []).steps[0]).toMatchObject({ slug: 'kubernetes', buildsOn: ['docker'] })
   })
+  it('puts what pays back soonest first', () => {
+    // REST takes days and finishes two jobs; Java takes months and finishes one.
+    const { steps } = plan([need('sql', 'git', 'rest'), need('sql', 'git', 'rest', 'css'), need('java', 'sql')], ['sql'], 3)
+    expect(steps[0]!.effort).toBe(1)
+    expect(steps.at(-1)!.slug).toBe('java')
+  })
+  it('counts strong matches the same way the score does', () => {
+    const jobs = [need('java', 'sql', 'aws', 'git'), need('python', 'sql', 'docker'), need('kubernetes', 'aws', 'docker')]
+    const p = plan(jobs, ['sql'], 5)
+    const known = closure(['sql'])
+    for (const s of p.steps) { known.add(s.slug); expect(s.strongMatches).toBe(jobs.filter((j) => score(units(j), known)! >= 0.6).length) }
+  })
   it('stops when nothing more would help, and handles no jobs', () => {
     expect(plan([need('python')], ['python']).steps).toEqual([])
     expect(plan([], ['python'])).toEqual({ jobs: 0, strongNow: 0, steps: [] })

@@ -44,11 +44,15 @@ const REQUIRED = /requirement|qualification|must[- ]have|what (?:you|we)(?:['’
 const DUTIES = /responsibilit|what you|the role|the job|your role|role overview|day[- ]to[- ]day/i
 const isHeading = (line: string) => line.length <= 70 && !/^[-•*]/.test(line) && !/[.,;]$/.test(line) && line.split(/\s+/).length <= 10
 
+// Some boards strip line breaks, leaving "…using C#.Good to have:Angular". Unsplit, a whole paragraph reads as one
+// sentence, and a single "e.g." in it turns every skill into "any one of these will do".
+const GLUED = /(?<=[A-Za-z\d)%#+][.;:!?])(?<!\b(?:e\.g|i\.e)\.)(?=[A-Z][A-Za-z]*[\s,'’:-])(?!(?:JS|Js|NET|Net|IO|Io|AI)\b)/g
+
 /** Splits a posting into lines, each labelled by the kind of section it sits in. */
 export function sections(text: string): { line: string; section: Section }[] {
   let current: Section = 'body'
   const out: { line: string; section: Section }[] = []
-  for (const raw of text.split('\n')) {
+  for (const raw of text.replace(GLUED, '\n').split('\n')) {
     const line = raw.trim()
     if (!line) continue
     if (isHeading(line)) {
@@ -73,11 +77,17 @@ type Tier = (typeof TIERS)[number]
  *
  * A posting's own requirements list is the authority. Skills that only turn up in the company pitch or the
  * duties are must-haves just when there is no such list, or it names too little to judge a match by.
+ * A skill in the title is always a must-have: nobody fits "C# & Angular Developer" without C# or Angular.
  */
-export function extractJobSkills(text: string, company = ''): JobSkill[] {
-  const found = new Map<string, { tier: Tier; grp: number | null }>()
+export function extractJobSkills(text: string, company = '', title = ''): JobSkill[] {
+  const found = new Map<string, { tier: Tier; grp: number | null; titled?: true }>()
   let nextGroup = 1
   const own = company.toLowerCase()
+  const inTitle = findSkills(title).map((s) => SKILLS.find((k) => k.slug === s)!).filter((k) => k.name.toLowerCase() !== own)
+  for (const group of Map.groupBy(inTitle, (k) => k.category).values()) {
+    const grp = group.length > 1 && /\bor\b|\//i.test(title) ? nextGroup++ : null
+    for (const { slug } of group) found.set(slug, { tier: 'required', grp, titled: true })
+  }
   for (const { line, section } of sections(text)) {
     if (section === 'ignore') continue
     // Sentence granularity keeps an "or" in one sentence from loosening its neighbours.
@@ -96,6 +106,7 @@ export function extractJobSkills(text: string, company = ''): JobSkill[] {
         for (const { slug } of group) {
           const prev = found.get(slug)
           // Within a tier, a standalone mention wins over an either/or one.
+          if (prev?.titled && tier === 'required') delete prev.titled // the requirements list asks for it as well
           if (!prev || TIERS.indexOf(tier) < TIERS.indexOf(prev.tier)) found.set(slug, { tier, grp })
           else if (tier === prev.tier && grp === null) prev.grp = null
         }
@@ -106,7 +117,7 @@ export function extractJobSkills(text: string, company = ''): JobSkill[] {
   const sizes = new Map<number, number>()
   for (const f of found.values()) if (f.grp !== null) sizes.set(f.grp, (sizes.get(f.grp) ?? 0) + 1)
   for (const f of found.values()) if (f.grp !== null && sizes.get(f.grp) === 1) f.grp = null
-  const listed = new Set([...found].filter(([, f]) => f.tier === 'required').map(([slug, f]) => f.grp ?? slug)).size
+  const listed = new Set([...found].filter(([, f]) => f.tier === 'required' && !f.titled).map(([slug, f]) => f.grp ?? slug)).size
   return [...found].map(([slug, { tier, grp }]) => ({ slug, grp, required: tier === 'required' || (tier === 'mentioned' && listed < MIN_UNITS) }))
 }
 
@@ -141,7 +152,7 @@ export function classifyLevel(title: string, minYears: number | null, entry?: 'i
     return /\b(?:sde|engineer|mts|staff)[-, ]*(?:2|ii)\b/i.test(title) ? 'junior' : /\bengineer[-, ]*3\b/i.test(title) ? 'mid' : null
   }
   if (minYears <= 1) return 'fresher'
-  if (minYears <= 3) return 'junior'
+  if (minYears <= 2) return 'junior'
   return minYears <= 5 ? 'mid' : 'senior'
 }
 

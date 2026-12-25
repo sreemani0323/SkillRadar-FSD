@@ -12,18 +12,22 @@ What was decided, why, and where it falls short.
 
 **Check.** `tests/match.test.ts` compares greedy with brute force on 150 random markets and fails if the bound is ever broken.
 
-**A bug worth remembering.** The first version credited a skill with everything it implies. Helm implies Kubernetes, which implies Docker, so "learn Helm" collected all three and always won. Now a step is credited only for itself, and the chosen set is ordered so prerequisites come first.
+**A bug worth remembering.** The first version credited a skill with everything it implies. Helm implies Kubernetes, which implies Docker, so "learn Helm" collected all three and always won. Now a step is credited only for itself.
 
-**Cost.** O(k · skills · requirements). About 50–100 ms for early-career jobs and 300 ms for all of them on a laptop.
+**Order.** Greedy picks the set, but its picking order is poor advice: it once put a skill worth one job ahead of one worth fifteen. Steps are now sorted by gain per unit of effort, with prerequisites first.
+
+**Cost.** An inverted index keeps it under 10 ms for every open job on a laptop, so it runs in the browser. Numbers are in [ARCHITECTURE.md](ARCHITECTURE.md).
 
 ## Scoring
 
 - Must-haves weigh 1, nice-to-haves 0.35. The weights and the 60% threshold are judgement calls, not fitted to hiring outcomes.
 - "Java, Python or Go" is one requirement that any of the three satisfies.
 - Knowing Spring Boot implies Java, transitively.
+- A skill in the job title is always a must-have. "C# & Angular Developer" once topped the list for someone who knew neither.
+- "Up to 2 years" is the default. It used to be 3, which let in 95 jobs asking for "3–8 years".
 - Postings naming fewer than three skills aren't scored. Before that rule, a senior SAP role that happened to mention one common skill topped the list at 100%.
 
-There is one implementation, in `shared/match.ts`. The server ranks with it and the browser draws the bubble chart with it, so they can't disagree; a test compares the two. Sorting by match scores every filtered job in memory, which is fine for thousands. At hundreds of thousands it should move to a precomputed table or into SQL.
+There is one implementation, in `shared/match.ts`. The browser ranks with it and the daily alerts use it on the server, so they can't disagree.
 
 ## The interface
 
@@ -39,7 +43,9 @@ There is one implementation, in `shared/match.ts`. The server ranks with it and 
 
 **The look** is an OMR answer sheet, which every Indian student has filled in: white paper, green print, blue pen. A filled bubble always means "you have this". Highlighter yellow has one meaning, the skill to learn next. The theme is light only.
 
-**Honest wording.** A match covers skills, not experience, so a well-matched job that asks for more than three years says so instead of "strong fit".
+**Honest wording.** A match covers skills, not experience, so a well-matched job that asks for more than two years says so instead of "strong fit". Postings older than 90 days say "may be filled"; 410 of 1,114 were.
+
+**What was removed, and why.** News (nobody comes here for it), demand by month (its own caption admitted the data was skewed), "34 times as often as chance" pairs (true, and useless to a student), and a separate alert form (a second copy of the job filters). "Check any job" took their place, because students find most jobs elsewhere.
 
 **Not known yet.** These choices follow published findings. They haven't been tested with this app's own users, and watching five students use it would be the best next step.
 
@@ -48,6 +54,8 @@ There is one implementation, in `shared/match.ts`. The server ranks with it and 
 Rules, not a language model: free, instant, reproducible and testable. Ambiguous words get their own patterns, so "Go" doesn't match "go-to-market" and "R" doesn't match "R&D". Section headings decide whether something is required, preferred, a duty or company boilerplate.
 
 **A bug worth remembering.** Any skill named outside the nice-to-haves used to count as a must-have. One frontend role for beginners asked for six skills and was scored on ten, because its introduction mentions the company's Android and Flutter kits. Now a posting's own requirements list is the authority, unless it names fewer than three skills.
+
+**Another one.** Some boards strip line breaks, leaving "…using C#.Experience with Angular". A whole paragraph then read as one sentence, and a single "e.g." turned every skill in it into "any one of these will do". Run-together sentences are now split first.
 
 **Limits.** It only knows the skills in `shared/taxonomy.ts` and it misses paraphrases. Accuracy has been checked by reading samples and by unit tests, not measured on a labelled set. That would be the first thing to add.
 
@@ -70,7 +78,10 @@ Rules, not a language model: free, instant, reproducible and testable. Ambiguous
 - Employer HTML is reduced to plain text on the way in, and a strict Content-Security-Policy backs that up.
 - Every query on personal data is scoped by user, and tests cover one person trying to reach another's records.
 
-**Not done**: email verification, password reset and email alerts. All three need a mail provider.
+- A forgotten password is reset with a one-time recovery code shown at sign-up. Only its hash is stored, and using it signs out every device.
+- Anyone can download or delete everything held about them. Request logs leave out addresses, cookies and query strings.
+
+**Not done**: email verification and email alerts. Both need a mail provider.
 
 ## Editing from two tabs
 

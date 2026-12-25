@@ -33,11 +33,6 @@ export function fakeInternet() {
       { id: 'sr-2', name: 'Sales Manager', releasedDate: daysAgo(2), location: { city: 'Chennai' } },
     ] }
     if (url.includes('smartrecruiters')) { state.detailCalls++; return { jobAd: { sections: { qualifications: { text: '<ul><li>Selenium and Java</li><li>Git</li></ul>' } } } } }
-    if (url.includes('hn.algolia')) return { hits: [
-      { objectID: '9', title: 'PostgreSQL 19 released', url: 'https://example.com/pg', points: 300, num_comments: 12, created_at: daysAgo(1) },
-      { objectID: '10', title: 'A gardening story', url: 'https://example.com/garden', points: 300, num_comments: 12, created_at: daysAgo(1) },
-      { objectID: '11', title: 'Python trick', url: 'javascript:alert(1)', points: 300, num_comments: 12, created_at: daysAgo(1) },
-    ] }
     throw new Error(`Unexpected request: ${url}`)
   }
   return { state, fetcher }

@@ -1,0 +1,18 @@
+name: Migrate database
+# Runs as soon as a migration lands, so the new tables exist before the new version starts using them.
+# Migrations must keep the running version working: add first, remove in a later release.
+on:
+  push: { branches: [main], paths: ['server/migrations/**'] }
+permissions: { contents: read }
+concurrency: { group: ingest, cancel-in-progress: false }
+jobs:
+  migrate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: npm run migrate
+        env: { DATABASE_URL: '${{ secrets.DATABASE_URL }}' }

@@ -91,7 +91,12 @@ test('finds a job, explains the match, and tracks it in one click', async ({ pag
   await page.getByLabel('Email').fill(email())
   await page.getByLabel('Password').fill('correct horse')
   await page.getByRole('button', { name: 'Create account' }).click()
-  await expect(page.getByRole('button', { name: 'Sign out Asha' })).toBeVisible()
+  await expect(page.getByRole('link', { name: 'Asha' })).toBeVisible()
+  const code = await page.getByRole('complementary', { name: 'Recovery code' }).locator('code').innerText()
+  expect(code).toMatch(/^(\w{5}-){3}\w{5}$/)
+  await scan(page)
+  await page.getByRole('button', { name: 'I’ve saved it' }).click()
+  await expect(page.getByRole('complementary', { name: 'Recovery code' })).toHaveCount(0)
   await page.goto('/tracker')
   await expect(page.getByRole('region', { name: 'Interview' }).getByText('Frontend Developer')).toBeVisible()
 })
@@ -115,22 +120,81 @@ test('drags a card and edits notes', async ({ page, isMobile }) => {
   await expect(page.getByText('<b>Call</b> on Friday')).toBeVisible()
 })
 
-test('creates, pauses and deletes an alert', async ({ page }) => {
-  await page.goto('/alerts')
-  await page.getByRole('button', { name: 'Continue as guest' }).click()
-  await expect(page.getByRole('heading', { name: 'Create an alert' })).toBeVisible() // the sign-up form has a Name field too
-  await page.getByLabel('Name').fill('Python in Hyderabad')
-  await page.getByRole('button', { name: 'Create alert' }).click()
-  await expect(page.getByRole('alert')).toContainText('Choose at least one filter')
+test('watches a search, then pauses and deletes the alert', async ({ page }) => {
+  await page.goto('/jobs')
+  await expect(page.getByRole('button', { name: 'Watch this search for new jobs' })).toHaveCount(0) // nothing to narrow by yet
+  await page.getByText('More filters').click()
   await page.getByLabel('City').selectOption('Hyderabad')
-  await page.getByRole('button', { name: 'Create alert' }).click()
+  await page.getByRole('button', { name: 'Watch this search for new jobs' }).click()
+  await page.getByRole('link', { name: 'See your alerts' }).click()
+  await expect(page.getByText('New jobs, in Hyderabad')).toBeVisible()
+  await scan(page)
   await page.getByRole('button', { name: 'Pause' }).click()
   await expect(page.getByRole('button', { name: 'Resume' })).toBeVisible()
-  await page.getByRole('button', { name: 'Delete Python in Hyderabad' }).click()
-  await expect(page.getByText('Python in Hyderabad')).toHaveCount(0)
+  await page.getByRole('button', { name: 'Delete New jobs, in Hyderabad' }).click()
+  await expect(page.getByRole('heading', { name: 'You aren’t watching anything yet' })).toBeVisible()
 })
 
-const READY: Record<string, string> = { '/': 'none filled in yet', '/jobs': '6 open jobs', '/jobs?q=zzz': 'No open jobs fit', '/market': 'Most requested', '/tracker': 'Continue as guest', '/alerts': 'Continue as guest', '/news': 'PostgreSQL 19', '/account': 'Create an account', '/nowhere': 'no page here' }
+test('checks a pasted posting without uploading it, and tracks it', async ({ page }) => {
+  const sent: string[] = []
+  page.on('request', (r) => { if (r.method() === 'POST') sent.push(r.postData() ?? '') })
+  await page.goto('/')
+  await page.getByRole('button', { name: 'Java', exact: true }).click()
+  await page.getByRole('link', { name: 'Check it against your skills' }).click()
+  await page.getByLabel('Job description').fill('Zyxwvut Corp is hiring.\nRequirements\n- 0-2 years of experience\n- Java, SQL and Git\nNice to have\n- Docker')
+  await expect(page.getByRole('heading', { name: 'You have 1 of the 4 skills it asks for' })).toBeVisible()
+  await expect(page.getByText('within reach for someone starting out')).toBeVisible()
+  await page.getByRole('button', { name: 'I know SQL' }).click()
+  await page.getByRole('button', { name: 'I know Git' }).click()
+  await expect(page.getByText('Strong fit')).toBeVisible()
+  await scan(page)
+  await page.getByLabel('Job title').fill('Trainee Engineer')
+  await page.getByLabel('Company').fill('Campus Drive Ltd')
+  await page.getByRole('button', { name: 'Add to my tracker' }).click()
+  await page.getByRole('link', { name: 'Open your tracker' }).click()
+  await expect(page.getByRole('region', { name: 'Saved' }).getByText('Trainee Engineer')).toBeVisible()
+  expect(sent.join()).not.toContain('Zyxwvut')
+})
+
+test('answers every tap without asking the server', async ({ page }) => {
+  await page.goto('/')
+  await expect(page.getByRole('heading', { name: /none filled in yet/ })).toBeVisible()
+  await page.waitForLoadState('networkidle')
+  const calls: string[] = []
+  page.on('request', (r) => { if (r.url().includes('/api/')) calls.push(r.url()) })
+  for (const s of ['Python', 'SQL', 'Git']) await page.getByRole('button', { name: s, exact: true }).click()
+  await expect(page.getByRole('heading', { name: /^Learn next/ })).toBeVisible()
+  await page.getByRole('link', { name: 'Demand' }).click()
+  await expect(page.getByText(/You have \d+ of the top/)).toBeVisible()
+  expect(calls).toEqual([])
+})
+
+test('recovers an account with its code, then deletes it', async ({ page }) => {
+  const address = email()
+  await page.goto('/account')
+  await page.getByLabel('Name').fill('Ravi')
+  await page.getByLabel('Email').fill(address)
+  await page.getByLabel('Password').fill('correct horse')
+  await page.getByRole('button', { name: 'Create account' }).click()
+  const box = page.getByRole('complementary', { name: 'Recovery code' })
+  const code = await box.locator('code').innerText()
+  await box.getByRole('button', { name: 'I’ve saved it' }).click()
+  await scan(page)
+  await page.getByRole('button', { name: 'Sign out' }).click()
+  await page.getByRole('button', { name: 'I already have an account' }).click()
+  await page.getByRole('button', { name: 'I forgot my password' }).click()
+  await page.getByLabel('Email').fill(address)
+  await page.getByLabel('Recovery code').fill(code)
+  await page.getByLabel('New password').fill('a new password')
+  await page.getByRole('button', { name: 'Set password' }).click()
+  await expect(page.getByRole('heading', { name: 'Ravi' })).toBeVisible()
+  await expect(box.locator('code')).not.toHaveText(code)
+  page.once('dialog', (d) => void d.accept())
+  await page.getByRole('button', { name: 'Delete my account' }).click()
+  await expect(page.getByRole('link', { name: 'Sign in' })).toBeVisible()
+})
+
+const READY: Record<string, string> = { '/': 'none filled in yet', '/jobs': '6 open jobs', '/jobs?q=zzz': 'No open jobs fit', '/market': 'Most requested', '/check': 'Paste it here', '/privacy': 'no tracking', '/tracker': 'Continue as guest', '/alerts': 'Continue as guest', '/account': 'Create an account', '/nowhere': 'no page here' }
 for (const [path, ready] of Object.entries(READY)) {
   test(`${path} is accessible and fits the screen`, async ({ page }) => {
     await page.goto(path)
@@ -144,6 +208,13 @@ test('stays light for people whose device is dark', async ({ page }) => {
   await page.goto('/')
   await expect(page.locator('body')).toHaveCSS('background-color', 'rgb(255, 255, 255)')
   await expect(page.getByRole('combobox', { name: 'Add another skill' })).toHaveCSS('background-color', 'rgb(255, 255, 255)')
+})
+
+test('ignores a broken or edited link', async ({ page }) => {
+  await page.goto('/jobs?level=wizard&family=toString&skill=cobol&page=-4&days=x')
+  await expect(page.getByText('6 open jobs')).toBeVisible()
+  await page.goto('/jobs/999999')
+  await expect(page.getByRole('alert')).toContainText('no longer in our records')
 })
 
 test('taps fill skills in, move the chart and lead to a job', async ({ page, isMobile }) => {
@@ -182,25 +253,25 @@ test('asks whether you applied, and marks a skill you already have', async ({ pa
   await expect(page.getByText('You’ve applied to 1 job.')).toBeVisible()
 })
 
-test('shows a first save even when an older read of the job arrives after it', async ({ page }) => {
+test('shows a first save even when an older read of the tracker arrives after it', async ({ page }) => {
   await page.goto('/jobs')
   await page.getByRole('link', { name: /Frontend Developer/ }).click()
   await expect(page.getByRole('button', { name: 'Save for later' })).toBeVisible()
   let readBeforeSave = () => {}, saved = () => {}
   const stale = new Promise<void>((r) => { readBeforeSave = r }), done = new Promise<void>((r) => { saved = r })
   let reads = 0
-  await page.route(/\/api\/jobs\/\d+$/, async (route) => {
+  await page.route('**/api/applications', async (route) => {
+    if (route.request().method() === 'POST') { await stale; const response = await route.fetch(); await route.fulfill({ response }); saved(); return }
     const response = await route.fetch()
     if (reads++ === 0) { readBeforeSave(); await done; await new Promise((r) => setTimeout(r, 300)) }
     await route.fulfill({ response }).catch(() => {}) // the page may have given up on it, which is the point
   })
-  await page.route('**/api/applications', async (route) => { await stale; const response = await route.fetch(); await route.fulfill({ response }); saved() })
   await page.getByRole('button', { name: 'Save for later' }).click()
   await expect(page.getByRole('link', { name: 'In your tracker' })).toBeVisible()
 })
 
 test('says what went wrong when the server is unreachable', async ({ page }) => {
-  await page.route('**/api/pool', (r) => r.abort())
+  await page.route('**/api/catalog', (r) => r.abort())
   await page.goto('/')
   await expect(page.getByRole('alert')).toContainText('Can’t reach the server', { timeout: 15_000 })
 })

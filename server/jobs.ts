@@ -1,59 +1,48 @@
-import type { Db } from './db'
-import type { JobSkill } from '../shared/extract'
-import { judgeable, score, units } from '../shared/match'
-import { closure } from '../shared/taxonomy'
-import { filterSql, type JobFilters } from './filters'
+import type { Queryable } from './db'
+import type { CatalogJob } from '../shared/filter'
 
-export const JOB_COLUMNS = `j.id, j.title, j.family, j.level, j.min_years as "minYears", j.max_years as "maxYears", j.location, j.remote, j.url,
-  j.posted_at as "postedAt", j.closed_at as "closedAt", c.name as company, c.slug as "companySlug"`
-export const PAGE_SIZE = 20
+const COLUMNS = `j.id, j.title, j.family, j.level, j.min_years as "minYears", j.max_years as "maxYears", j.location, j.remote,
+  j.posted_at as "postedAt", c.name as company, c.slug as "companySlug"`
 
-const SKILLS_JSON = `(select coalesce(json_agg(json_build_object('slug', s.skill, 'required', s.required, 'grp', s.grp) order by s.required desc, s.skill), '[]'::json) from job_skills s where s.job_id = j.id) as skills`
-
-export type ScoredRow = { id: number; skills: JobSkill[] }
-
-/** Matching jobs with their skills only: small enough to score every one of them in memory. */
-export async function skillRows(db: Db, filters: JobFilters): Promise<ScoredRow[]> {
-  const { where, params } = filterSql(filters)
-  return (await db.query<ScoredRow>(`select j.id, ${SKILLS_JSON} from jobs j join companies c on c.id = j.company_id where ${where} order by j.posted_at desc, j.id desc`, params)).rows
+/** Open jobs in the shape the browser and the alerts both work on. `since` keeps only those first seen after a moment. */
+export async function openJobs(q: Queryable, since?: Date | string): Promise<CatalogJob[]> {
+  const { rows } = await q.query<CatalogJob>(`select ${COLUMNS}, j.cities, '[]'::json as also,
+      (select coalesce(json_agg(json_build_array(s.skill, s.required::int, s.grp) order by s.required desc, s.skill), '[]'::json) from job_skills s where s.job_id = j.id) as skills
+    from jobs j join companies c on c.id = j.company_id
+    where j.closed_at is null and j.canonical${since ? ' and j.first_seen > $1' : ''} order by j.posted_at desc, j.id desc`, since ? [since] : [])
+  return rows
 }
 
-export async function searchJobs(db: Db, filters: JobFilters, opts: { sort: 'match' | 'new'; page: number; mine: string[] }) {
-  const offset = (opts.page - 1) * PAGE_SIZE
-  const known = closure(opts.mine)
-  const withScore = (r: ScoredRow) => ({ ...r, score: opts.mine.length && judgeable(r.skills) ? score(units(r.skills), known) : null })
-  let page: ReturnType<typeof withScore>[], total: number
-
-  if (opts.sort === 'match' && opts.mine.length) {
-    // The score has one implementation, in shared/match.ts, rather than a second one in SQL that
-    // could drift from it. Scoring a couple of thousand rows here takes single-digit milliseconds.
-    const all = (await skillRows(db, filters)).map(withScore).sort((a, b) => (b.score ?? -1) - (a.score ?? -1))
-    total = all.length
-    page = all.slice(offset, offset + PAGE_SIZE)
-  } else {
-    const { where, params } = filterSql(filters)
-    const from = `from jobs j join companies c on c.id = j.company_id where ${where}`
-    const [count, rows] = await Promise.all([
-      db.query<{ n: number }>(`select count(*)::int as n ${from}`, params),
-      db.query<ScoredRow>(`select j.id, ${SKILLS_JSON} ${from} order by j.posted_at desc, j.id desc limit ${PAGE_SIZE} offset ${offset}`, params),
-    ])
-    total = count.rows[0]!.n
-    page = rows.rows.map(withScore)
+/** One opening posted once per city becomes one job in several cities, led by its newest posting. */
+export function mergeTwins(jobs: CatalogJob[]): CatalogJob[] {
+  const seen = new Map<string, CatalogJob>()
+  for (const j of jobs) {
+    const key = JSON.stringify([j.companySlug, j.title.toLowerCase(), j.minYears, j.skills])
+    const first = seen.get(key)
+    if (!first) { seen.set(key, { ...j, cities: [...j.cities], also: [] }); continue }
+    first.also.push({ id: j.id, location: j.location })
+    first.cities = [...new Set([...first.cities, ...j.cities])]
+    first.remote ||= j.remote
   }
-  const { rows } = await db.query(`select ${JOB_COLUMNS} from jobs j join companies c on c.id = j.company_id where j.id = any($1::int[])`, [page.map((r) => r.id)])
-  const byId = new Map(rows.map((r) => [r.id, r]))
-  return { total, page: opts.page, pages: Math.max(1, Math.ceil(total / PAGE_SIZE)), jobs: page.map((r) => ({ ...byId.get(r.id), skills: r.skills, score: r.score })) }
+  return [...seen.values()]
 }
 
-/** Every open job with just enough to score and list it, so the browser can answer each tap without a request. */
-export async function jobPool(db: Db) {
-  const { where, params } = filterSql({})
-  const { rows } = await db.query<{ skills: JobSkill[] }>(`select j.id, j.title, j.family, j.level, j.min_years as "minYears", j.max_years as "maxYears", j.location, j.remote, j.posted_at as "postedAt", c.name as company, ${SKILLS_JSON}
-    from jobs j join companies c on c.id = j.company_id where ${where} order by j.posted_at desc, j.id desc`, params)
-  return rows.filter((r) => judgeable(r.skills)).map((r) => ({ ...r, skills: r.skills.map((k) => [k.slug, k.required ? 1 : 0, k.grp] as const) }))
+/** Everything a visitor without an account needs, in one document that changes once a day. */
+export async function catalog(q: Queryable) {
+  const [jobs, run] = await Promise.all([openJobs(q), lastRun(q)])
+  return { jobs: mergeTwins(jobs), lastRun: run }
 }
 
-export async function getJob(db: Db, id: number) {
-  const { rows } = await db.query(`select ${JOB_COLUMNS}, j.description, ${SKILLS_JSON} from jobs j join companies c on c.id = j.company_id where j.id = $1`, [id])
+export async function lastRun(q: Queryable) {
+  const { rows } = await q.query<{ finishedAt: Date; added: number; closed: number; ok: number; boards: number }>(`select finished_at as "finishedAt", added, closed,
+    (select count(*)::int from jsonb_array_elements(sources) s where (s->>'ok')::boolean) as ok, jsonb_array_length(sources) as boards
+    from ingest_runs where finished_at is not null order by id desc limit 1`)
+  return rows[0] ?? null
+}
+
+export async function getJob(q: Queryable, id: number) {
+  const { rows } = await q.query(`select ${COLUMNS}, j.url, j.closed_at as "closedAt", j.description,
+      (select coalesce(json_agg(json_build_object('slug', s.skill, 'required', s.required, 'grp', s.grp) order by s.required desc, s.skill), '[]'::json) from job_skills s where s.job_id = j.id) as skills
+    from jobs j join companies c on c.id = j.company_id where j.id = $1`, [id])
   return rows[0] ?? null
 }

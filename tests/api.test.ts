@@ -1,6 +1,6 @@
 import { closure } from '../shared/taxonomy'
-import { score, units } from '../shared/match'
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import { matcher, type CatalogJob, type JobFilters } from '../shared/filter'
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createApp } from '../server/app'
 import { migrate, type Db } from '../server/db'
 import { testDb } from './db'
@@ -36,54 +36,51 @@ async function member() {
   return { c, email }
 }
 
+const catalog = async (): Promise<CatalogJob[]> => (await client()('GET', '/catalog')).body.jobs
+
 describe('jobs', () => {
-  it('lists only tech jobs in India, newest first without skills', async () => {
-    const { body } = await client()('GET', '/jobs')
-    expect(body.total).toBe(6)
+  it('publishes only tech jobs in India, newest first, and lets the CDN keep them', async () => {
+    const { body, headers } = await client()('GET', '/catalog')
+    expect(body.jobs).toHaveLength(6)
     expect(body.jobs[0].title).toBe('Backend Engineer')
-    expect(body.jobs[0].score).toBeNull()
+    expect(body.lastRun).toMatchObject({ ok: 3, boards: 3 })
+    expect(headers.get('cache-control')).toMatch(/s-maxage=\d+.*stale-if-error/)
+    expect(headers.get('set-cookie')).toBeNull()
   })
-  it('ranks by match for visitors who send skills', async () => {
-    const { body } = await client()('GET', '/jobs?skills=python,sql,git')
-    expect(body.jobs[0]).toMatchObject({ title: 'Software Engineer Intern', score: 1 })
-    const scores = body.jobs.map((j: any) => j.score)
-    expect(scores).toEqual([...scores].sort((a, b) => b - a))
+  it.each<[JobFilters, string[]]>([[{ q: 'k8s' }, ['Backend Engineer']], [{ q: 'front' }, ['Frontend Developer']], [{ q: 'acme data' }, ['Senior Data Engineer']], [{ city: 'Hyderabad' }, ['Senior Data Engineer']], [{ level: 'intern' }, ['Software Engineer Intern']], [{ level: 'early', q: 'python' }, ['Backend Engineer', 'Software Engineer Intern']], [{ company: 'globex' }, ['SDE I']], [{ family: 'qa' }, ['QA Engineer']], [{ remote: true, skill: 'python' }, ['Software Engineer Intern']], [{ q: "'; drop table jobs; --" }, []], [{ q: '((%' }, []]])('filters by %j', async (f, titles) => {
+    expect((await catalog()).filter(matcher(f)).map((j) => j.title)).toEqual(titles)
   })
-  it.each([['q=k8s', ['Backend Engineer']], ['q=frontend', ['Frontend Developer']], ['city=Hyderabad', ['Senior Data Engineer']], ['level=intern', ['Software Engineer Intern']], ['level=early&q=python', ['Backend Engineer', 'Software Engineer Intern']], ['company=globex', ['SDE I']], ['family=qa', ['QA Engineer']]])('filters by %s', async (q, titles) => {
-    expect((await client()('GET', `/jobs?${q}`)).body.jobs.map((j: any) => j.title)).toEqual(titles)
-  })
-  it('treats hostile search text as text', async () => {
-    for (const q of ["'; drop table jobs; --", '((("', '%%%', '\\']) expect((await client()('GET', `/jobs?q=${encodeURIComponent(q)}`)).status).toBe(200)
-    expect((await client()('GET', '/jobs')).body.total).toBe(6)
+  it('doesn’t take one skill for another that starts the same way', async () => {
+    const jobs = (await catalog()).filter(matcher({ q: 'java' }))
+    expect(jobs.length).toBeGreaterThan(0)
+    expect(jobs.every((j) => j.skills.some(([s]) => s === 'java'))).toBe(true)
+    expect((await catalog()).filter(matcher({ fit: true }, closure(['python', 'git', 'sql']))).map((j) => j.title)).toEqual(['Software Engineer Intern'])
   })
   it('rejects bad input with a readable message', async () => {
-    expect((await client()('GET', '/jobs?level=wizard')).status).toBe(400)
     expect((await client()('GET', '/jobs/abc')).status).toBe(400)
     expect((await client()('GET', '/jobs/999999')).status).toBe(404)
     expect((await client()('GET', '/jobs/99999999999')).status).toBe(400)
   })
-  it('gives the browser a pool that scores the same as the server', async () => {
-    const pool = (await client()('GET', '/pool')).body.jobs
-    const { jobs } = (await client()('GET', '/jobs?skills=python,sql,git')).body
-    const judged = jobs.filter((j: any) => j.score !== null)
-    expect(judged.length).toBeGreaterThan(0)
-    expect(pool.map((j: any) => j.id).sort()).toEqual(judged.map((j: any) => j.id).sort())
-    const known = closure(['python', 'sql', 'git'])
-    for (const j of judged) expect(score(units(pool.find((p: any) => p.id === j.id).skills.map(([slug, required, grp]: any) => ({ slug, required: Boolean(required), grp }))), known)).toBeCloseTo(j.score)
+  it('serves one job as plain text, the same to everyone', async () => {
+    const { id } = (await catalog()).find((j) => j.title === 'Frontend Developer')!
+    const { body, headers } = await client()('GET', `/jobs/${id}`)
+    expect(body.description).not.toMatch(/<|onerror/)
+    expect(body.url).toMatch(/^https:/)
+    expect(headers.get('cache-control')).toContain('public')
+    expect((await client()('GET', '/jobs/999999')).headers.get('cache-control')).toBe('no-store')
   })
-  it('stores employer HTML as plain text', async () => {
-    const { body } = await client()('GET', '/jobs?q=frontend')
-    expect((await client()('GET', `/jobs/${body.jobs[0].id}`)).body.description).not.toMatch(/<|onerror/)
+  it('reports health, and fails when imports have stopped', async () => {
+    expect(await client()('GET', '/health')).toMatchObject({ status: 200, body: { ok: true, hoursSinceImport: 0, boards: '3 of 3' } })
+    await db.query("update ingest_runs set finished_at = finished_at - interval '3 days'")
+    expect((await client()('GET', '/health')).status).toBe(503)
+    await db.query("update ingest_runs set finished_at = finished_at + interval '3 days'")
   })
-  it('serves market, overview, news and plan', async () => {
-    const c = client()
-    expect((await c('GET', '/overview')).body).toMatchObject({ jobs: 6, companies: 3, lastRun: { ok: 3, boards: 3 } })
-    expect((await c('GET', '/market')).body.skills[0].jobs).toBeGreaterThanOrEqual(3)
-    expect((await c('GET', '/news')).body.news.map((s: any) => s.title)).toEqual(['PostgreSQL 19 released'])
-    const p = (await c('POST', '/plan', { skills: ['python'] })).body
-    expect(p.jobs).toBe(5) // the senior role is left out
-    expect(p.steps.length).toBeGreaterThan(0)
-    expect((await c('POST', '/plan', { skills: ['cobol'] })).status).toBe(400)
+  it('accepts crash reports but limits them', async () => {
+    const spy = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const codes = []
+    for (let i = 0; i < 21; i++) codes.push((await client()('POST', '/errors', { message: 'boom', path: '/jobs' })).status)
+    spy.mockRestore()
+    expect([codes[0], codes.at(-1)]).toEqual([200, 429])
   })
 })
 
@@ -131,15 +128,58 @@ describe('accounts', () => {
     expect(codes[0]).toBe(400)
     expect(codes.at(-1)).toBe(429)
   })
+  it('lets someone back in with a recovery code, once, and signs other devices out', async () => {
+    const c = client(), address = `user${++n}@example.com`
+    const { recoveryCode } = (await c('POST', '/auth/register', { name: 'R', email: address, password: 'correct horse' })).body
+    expect(JSON.stringify((await db.query('select * from users where email = $1', [address])).rows)).not.toContain(recoveryCode)
+    expect((await client()('POST', '/auth/recover', { email: address, code: 'AAAAA-AAAAA-AAAAA-AAAAA', password: 'new password' })).status).toBe(401)
+    expect((await client()('POST', '/auth/recover', { email: 'nobody@example.com', code: recoveryCode, password: 'new password' })).status).toBe(401)
+    const d = client()
+    const used = await d('POST', '/auth/recover', { email: address, code: ` ${recoveryCode.toLowerCase().replaceAll('-', ' ')} `, password: 'new password' })
+    expect(used.status).toBe(200)
+    expect(used.body.recoveryCode).not.toBe(recoveryCode)
+    expect((await d('GET', '/me')).body.user.email).toBe(address)
+    expect((await c('GET', '/me')).body.user).toBeNull()
+    expect((await client()('POST', '/auth/recover', { email: address, code: recoveryCode, password: 'another one' })).status).toBe(401)
+    expect((await client()('POST', '/auth/login', { email: address, password: 'correct horse' })).status).toBe(401)
+    expect((await client()('POST', '/auth/login', { email: address, password: 'new password' })).status).toBe(200)
+  })
+  it('asks for the password before replacing a recovery code', async () => {
+    const { c } = await member()
+    expect((await c('POST', '/me/recovery-code', { password: 'wrong password' })).status).toBe(401)
+    expect((await c('POST', '/me/recovery-code', { password: 'correct horse' })).body.recoveryCode).toMatch(/^(\w{5}-){3}\w{5}$/)
+    const guest = client()
+    await guest('POST', '/auth/guest', {})
+    expect((await guest('POST', '/me/recovery-code', { password: 'x' })).status).toBe(401)
+  })
+  it('exports and then erases everything it holds about someone', async () => {
+    const { c, email } = await member()
+    await c('POST', '/applications', { title: 'SDE', company: 'Elsewhere', notes: 'call back' })
+    await c('POST', '/alerts', { name: 'Fits', filters: { fit: true, level: 'early' } })
+    const { body } = await c('GET', '/me/export')
+    expect(body).toMatchObject({ account: { email }, applications: [{ notes: 'call back' }], history: [{ to_stage: 'applied' }], alerts: [{ name: 'Fits' }] })
+    expect(JSON.stringify(body)).not.toMatch(/hash/)
+    const count = async () => (await db.query<{ n: number }>("select ((select count(*) from applications where company = 'Elsewhere' and notes = 'call back') + (select count(*) from users where email = $1))::int as n", [email])).rows[0]!.n
+    expect(await count()).toBe(2)
+    expect((await c('DELETE', '/me')).status).toBe(200)
+    expect(await count()).toBe(0)
+  })
+  it('extends a session past its halfway point, and only then', async () => {
+    const { c, email } = await member()
+    expect((await c('GET', '/me')).headers.get('set-cookie')).toBeNull()
+    await db.query("update sessions set expires_at = now() + interval '3 days' where user_id = (select id from users where email = $1)", [email])
+    expect((await c('GET', '/me')).headers.get('set-cookie')).toContain('Max-Age=2592000')
+    expect((await c('GET', '/me')).body.user.email).toBe(email)
+  })
   it('requires sign-in for personal data', async () => {
-    for (const p of ['/applications', '/alerts']) expect((await client()('GET', p)).status).toBe(401)
+    for (const p of ['/applications', '/alerts', '/me/export']) expect((await client()('GET', p)).status).toBe(401)
   })
 })
 
 describe('applications', () => {
   it('tracks a job once, records history and counts stages ever reached', async () => {
     const { c } = await member()
-    const jobId = (await c('GET', '/jobs')).body.jobs[0].id
+    const jobId = (await catalog())[0]!.id
     const a = (await c('POST', '/applications', { jobId })).body
     expect(a).toMatchObject({ stage: 'saved', version: 1, title: 'Backend Engineer' })
     expect((await c('POST', '/applications', { jobId })).status).toBe(409)
@@ -147,7 +187,6 @@ describe('applications', () => {
     const { body } = await c('GET', '/applications')
     expect(body.reached).toMatchObject({ applied: 1, interview: 1, rejected: 1 })
     expect((await c('GET', `/applications/${a.id}/events`)).body.events.map((e: any) => e.to)).toEqual(['saved', 'applied', 'interview', 'rejected'])
-    expect((await c('GET', `/jobs/${jobId}`)).body.application.stage).toBe('rejected')
   })
   it('rejects a stale edit instead of overwriting', async () => {
     const { c } = await member()

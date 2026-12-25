@@ -9,9 +9,9 @@ export interface Db extends Queryable {
 }
 
 /** Production: any Postgres. Kept to a few connections because each serverless instance has its own pool. */
-export async function connectPostgres(url: string): Promise<Db> {
+export async function connectPostgres(url: string, timeout?: number): Promise<Db> {
   const { default: pg } = await import('pg')
-  const pool = new pg.Pool({ connectionString: url, max: 3, idleTimeoutMillis: 10_000, connectionTimeoutMillis: 10_000 })
+  const pool = new pg.Pool({ connectionString: url, max: 3, idleTimeoutMillis: 10_000, connectionTimeoutMillis: 10_000, ...(timeout ? { query_timeout: timeout } : {}) })
   pool.on('error', (e) => console.error('idle database client failed', e.message))
   return {
     query: (sql, params) => pool.query(sql, params as any[]) as any,

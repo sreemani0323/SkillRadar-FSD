@@ -1,9 +1,10 @@
 import { useId, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Link, type To } from 'react-router'
-import { parseSkillList } from '../../shared/extract'
-import { isStrong } from '../../shared/match'
-import { SKILLS, skillName } from '../../shared/taxonomy'
-import { ago, useAuth, type Job } from './api'
+import { parseSkillList, type JobSkill } from '../../shared/extract'
+import { inReach, type CatalogJob } from '../../shared/filter'
+import { isStrong, judgeable, oneSkillAway, score, units } from '../../shared/match'
+import { closure, SKILLS, skillName } from '../../shared/taxonomy'
+import { ago, plural, useAuth, usePageTitle, useSkills } from './api'
 import { skillsFromFile } from './resume'
 
 export const ErrorNote = ({ error, retry }: { error: Error | null; retry?: () => void }) =>
@@ -24,19 +25,50 @@ export function Bubble({ value, className = '' }: { value: number; className?: s
   )
 }
 
-export const years = (j: Pick<Job, 'minYears' | 'maxYears'>) => j.minYears === null ? 'Experience not stated' : j.maxYears ? `${j.minYears}–${j.maxYears} years` : j.minYears === 0 ? 'No experience needed' : `${j.minYears}+ years`
+export const years = (j: Pick<CatalogJob, 'minYears' | 'maxYears'>) => j.minYears === null ? 'Experience not stated' : j.maxYears ? `${j.minYears}–${j.maxYears} years` : j.minYears === 0 ? 'No experience needed' : `${j.minYears}+ years`
 
 /** What the match means in words. A bare percentage makes people guess whether it is good. */
-export const verdict = (score: number, away?: string | null, minYears?: number | null) => isStrong(score) ? (minYears ?? 0) > 3 ? 'Skills fit, asks for more experience' : 'Strong fit' : away ? `1 skill away: ${skillName(away)}` : score >= 0.35 ? 'Partial fit' : 'Not yet'
+export const verdict = (score: number, away: string | null, job: Pick<CatalogJob, 'level' | 'minYears'>) => isStrong(score) ? !inReach(job) ? 'Skills fit, asks for more experience' : 'Strong fit' : away ? `1 skill away: ${skillName(away)}` : score >= 0.35 ? 'Partial fit' : 'Not yet'
 
-export function JobRow({ job, score, away, to, current }: { job: Pick<Job, 'id' | 'title' | 'company' | 'location' | 'remote' | 'minYears' | 'maxYears' | 'postedAt'>; score: number | null; away?: string | null; to: To; current?: boolean }) {
+export const place = (j: { location: string; remote: boolean; cities?: string[] }) => `${j.cities?.join(', ') || j.location}${j.remote && !j.location.startsWith('Remote') ? ' or remote' : ''}`
+/** Boards leave old postings up, and applying to one that was filled long ago is a wasted evening. */
+const STALE_DAYS = 90
+export const posted = (iso: string) => `Posted ${ago(iso)}${Date.now() - Date.parse(iso) > STALE_DAYS * 86_400_000 ? ', may be filled' : ''}`
+
+/** The skills a posting asks for as a sheet to fill in. Tapping an empty one says "I know this". */
+export function Asks({ skills: asked, job }: { skills: JobSkill[]; job: Pick<CatalogJob, 'level' | 'minYears'> }) {
+  const { skills, setSkills } = useSkills()
+  const known = useMemo(() => closure(skills), [skills])
+  const us = units(asked)
+  if (!us.length) return null
+  const has = (u: { options: string[] }) => u.options.some((o) => known.has(o))
+  const have = us.filter(has).length
+  const s = judgeable(asked) ? score(us, known) ?? 0 : null
+  const sheet = (title: string, list: typeof us) => list.length > 0 && (
+    <div><h4>{title}</h4><ul className="asks">{list.map((u) => (
+      <li key={u.options.join()}>{u.options.map((o, i) => <span key={o}>{i > 0 && ' or '}{known.has(o)
+        ? <span className="ask-item on"><Bubble value={1} />{skillName(o)}<span className="sr"> (you have this)</span></span>
+        : <button className="ask-item" onClick={() => setSkills([...skills, o])} aria-label={`I know ${skillName(o)}`}><Bubble value={0} />{skillName(o)}</button>}</span>)}</li>
+    ))}</ul></div>
+  )
+  return (
+    <section className="fit">
+      <h3>You have {have} of the {plural(us.length, 'skill')} it asks for</h3>
+      <p className={isStrong(s) ? 'yes' : 'quiet'}>{s === null ? 'This posting names too few skills to judge the fit.' : verdict(s, oneSkillAway(us, known), job)}</p>
+      <div className="fit-lists">{sheet('Must have', us.filter((u) => u.weight === 1))}{sheet('Nice to have, or mentioned', us.filter((u) => u.weight < 1))}</div>
+      {have < us.length && <p className="quiet">Know one of these already? Tap it to fill it in.</p>}
+    </section>
+  )
+}
+
+export function JobRow({ job, score, away, to, current }: { job: CatalogJob; score: number | null; away?: string | null; to: To; current?: boolean }) {
   return (
     <li className="job"><Link to={to} aria-current={current ? 'true' : undefined}>
       {score !== null && <Bubble value={isStrong(score) ? 1 : score} />}
       <div>
         <h3>{job.title}</h3>
-        <p>{job.company}, {job.location}{job.remote && ' or remote'}</p>
-        <p className="job-facts"><span>{years(job)}</span><span>Posted {ago(job.postedAt)}</span>{score !== null && <span className={isStrong(score) ? 'yes' : ''}>{verdict(score, away, job.minYears)}</span>}</p>
+        <p>{job.company}, {place(job)}</p>
+        <p className="job-facts"><span>{years(job)}</span><span>{posted(job.postedAt)}</span>{score !== null && <span className={isStrong(score) ? 'yes' : ''}>{verdict(score, away ?? null, job)}</span>}</p>
       </div>
     </Link></li>
   )
@@ -130,26 +162,34 @@ export function SkillPicker({ value, onChange }: { value: string[]; onChange: (s
   )
 }
 
+const AUTH = { register: { title: 'Create an account', button: 'Create account' }, login: { title: 'Sign in', button: 'Sign in' }, recover: { title: 'Set a new password', button: 'Set password' } }
 export function AuthPanel({ reason }: { reason?: string }) {
-  const [mode, setMode] = useState<'register' | 'login'>('register')
+  const [mode, setMode] = useState<keyof typeof AUTH>('register')
+  const { title, button } = AUTH[mode]
+  usePageTitle(title)
   const submit = useAuth(mode)
   const guest = useAuth('guest')
   return (
     <section className="auth">
-      <h1>{mode === 'register' ? 'Create an account' : 'Sign in'}</h1>
-      {reason && <p>{reason}</p>}
+      <h1>{title}</h1>
+      <p>{mode === 'recover' ? 'Enter the recovery code you were given when you signed up.' : reason}</p>
       <form key={mode} onSubmit={(e) => { e.preventDefault(); submit.mutate(Object.fromEntries(new FormData(e.currentTarget))) }}>
         {mode === 'register' && <label>Name<input name="name" autoComplete="name" required maxLength={80} /></label>}
         <label>Email<input name="email" type="email" autoComplete="email" required /></label>
-        <label>Password<input name="password" type="password" minLength={8} autoComplete={mode === 'register' ? 'new-password' : 'current-password'} required aria-describedby="pw" /></label>
-        {mode === 'register' && <p id="pw" className="quiet">At least 8 characters. There’s no reset yet, so keep it somewhere safe.</p>}
+        {mode === 'recover' && <label>Recovery code<input name="code" autoComplete="off" autoCapitalize="characters" spellCheck={false} required maxLength={60} placeholder="ABCDE-FGHJK-MNPQR-STUVW" /></label>}
+        <label>{mode === 'recover' ? 'New password' : 'Password'}<input name="password" type="password" minLength={8} autoComplete={mode === 'login' ? 'current-password' : 'new-password'} required aria-describedby={mode === 'login' ? undefined : 'pw'} /></label>
+        {mode !== 'login' && <p id="pw" className="quiet">At least 8 characters.</p>}
         <ErrorNote error={submit.error} />
-        <button className="button" disabled={submit.isPending}>{mode === 'register' ? 'Create account' : 'Sign in'}</button>
+        <button className="button" disabled={submit.isPending}>{button}</button>
       </form>
-      <p><button className="link" onClick={() => { setMode(mode === 'register' ? 'login' : 'register'); submit.reset() }}>{mode === 'register' ? 'I already have an account' : 'I need an account'}</button></p>
+      <p className="actions">
+        <button className="link" onClick={() => { setMode(mode === 'register' ? 'login' : 'register'); submit.reset() }}>{mode === 'register' ? 'I already have an account' : 'I need an account'}</button>
+        {mode === 'login' && <button className="link" onClick={() => { setMode('recover'); submit.reset() }}>I forgot my password</button>}
+      </p>
+      <p className="quiet">We keep only what you enter here and what you track, and never share it. <Link to="/privacy">Privacy</Link></p>
       <div className="auth-guest">
         <h2>Not ready to sign up?</h2>
-        <p>Guest work is kept for a week on this device, and moves with you if you register.</p>
+        <p>Guest work is kept for 30 days after your last visit, on this device only, and moves with you if you register.</p>
         <ErrorNote error={guest.error} />
         <button className="button plain" disabled={guest.isPending} onClick={() => guest.mutate()}>Continue as guest</button>
       </div>
