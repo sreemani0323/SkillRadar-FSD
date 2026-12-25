@@ -1,12 +1,13 @@
 import { createHash } from 'node:crypto'
 import type { Db, Queryable } from '../db'
-import { classifyFamily, classifyLevel, extractJobSkills, extractYears, findSkills, isVagueTitle, parseLocation } from '../../shared/extract'
-import { skillName } from '../../shared/taxonomy'
-import { BOARDS, fetchBoard, fetchJson, type Board, type Fetcher, type RawJob } from './sources'
-import { filterSql, type JobFilters } from '../filters'
+import { classifyFamily, classifyLevel, extractJobSkills, extractYears, isVagueTitle, parseLocation } from '../../shared/extract'
+import { closure } from '../../shared/taxonomy'
+import { BOARDS, fetchBoard, fetchJson, type Board, type RawJob } from './sources'
+import { matcher, type JobFilters } from '../../shared/filter'
+import { openJobs } from '../jobs'
 
 /** Bump when extraction rules change, so unchanged postings are read again. */
-const EXTRACTOR_VERSION = 2
+const EXTRACTOR_VERSION = 4
 
 export interface SourceResult { company: string; ok: boolean; fetched: number; kept: number; added: number; updated: number; closed: number; error?: string }
 
@@ -15,7 +16,7 @@ export function normalise(raw: RawJob, company: string) {
   const family = classifyFamily(raw.title)
   const place = parseLocation(raw.location)
   if (!family || !place.india) return null
-  const skills = extractJobSkills(raw.text, company)
+  const skills = extractJobSkills(raw.text, company, raw.title)
   // "Engineer" alone also means brakes and chip layout, so a vague title needs proof in the text.
   if (skills.length < (isVagueTitle(raw.title) ? 3 : 1)) return null
   const years = extractYears(raw.text)
@@ -25,7 +26,7 @@ export function normalise(raw: RawJob, company: string) {
     min_years: years?.min ?? null, max_years: years?.max ?? null,
     location: place.cities.length ? place.cities.join(', ') : remote ? 'Remote, India' : 'India',
     cities: place.cities, remote, url: raw.url, description: raw.text, posted_at: raw.postedAt,
-    skills, skill_text: skills.map((k) => skillName(k.slug)).join(' '),
+    skills,
     content_hash: `v${EXTRACTOR_VERSION}:${createHash('sha256').update(JSON.stringify(raw)).digest('hex')}`,
   }
 }
@@ -43,17 +44,16 @@ export async function storeBoard(db: Db, board: Pick<Board, 'slug' | 'name'>, ro
 
     if (changed.length) {
       const { rows: ids } = await q.query<{ id: number; external_id: string }>(`
-        insert into jobs (company_id, external_id, title, family, level, min_years, max_years, location, cities, remote, url, description, posted_at, content_hash, search)
+        insert into jobs (company_id, external_id, title, family, level, min_years, max_years, location, cities, remote, url, description, posted_at, content_hash)
         select $1, r.external_id, r.title, r.family, r.level, r.min_years, r.max_years, r.location,
-               array(select jsonb_array_elements_text(r.cities)), r.remote, r.url, r.description, r.posted_at, r.content_hash,
-               setweight(to_tsvector('english', r.title || ' ' || $3), 'A') || setweight(to_tsvector('english', r.skill_text), 'B') || setweight(to_tsvector('english', left(r.description, 20000)), 'D')
+               array(select jsonb_array_elements_text(r.cities)), r.remote, r.url, r.description, r.posted_at, r.content_hash
         from jsonb_to_recordset($2::jsonb) as r(external_id text, title text, family text, level text, min_years int, max_years int, location text,
-             cities jsonb, remote boolean, url text, description text, posted_at timestamptz, content_hash text, skill_text text)
+             cities jsonb, remote boolean, url text, description text, posted_at timestamptz, content_hash text)
         on conflict (company_id, external_id) do update set
           title = excluded.title, family = excluded.family, level = excluded.level, min_years = excluded.min_years, max_years = excluded.max_years,
           location = excluded.location, cities = excluded.cities, remote = excluded.remote, url = excluded.url, description = excluded.description,
-          posted_at = excluded.posted_at, content_hash = excluded.content_hash, search = excluded.search
-        returning id, external_id`, [company!.id, JSON.stringify(changed), board.name])
+          posted_at = excluded.posted_at, content_hash = excluded.content_hash
+        returning id, external_id`, [company!.id, JSON.stringify(changed)])
       const idOf = new Map(ids.map((r) => [r.external_id, r.id]))
       await q.query('delete from job_skills where job_id = any($1::int[])', [ids.map((r) => r.id)])
       const skills = changed.flatMap((r) => r.skills.map((k) => ({ job_id: idOf.get(r.external_id), skill: k.slug, required: k.required, grp: k.grp })))
@@ -76,17 +76,20 @@ export async function storeBoard(db: Db, board: Pick<Board, 'slug' | 'name'>, ro
 
 /** Notifies people about jobs first seen since their alert was last checked. */
 export async function runAlerts(db: Db): Promise<number> {
-  const { rows: alerts } = await db.query<{ id: number }>('select id from alerts where active')
+  const { rows: alerts } = await db.query<{ id: number; oldest: string }>('select id, (min(checked_at) over ())::text as oldest from alerts where active')
+  if (!alerts.length) return 0
+  // Read once and shared by every alert. Each then narrows it to what it hasn't seen.
+  const recent = await openJobs(db, alerts[0]!.oldest)
   let sent = 0
   for (const { id } of alerts) {
     // The row lock plus the moved watermark means overlapping runs can't notify twice.
     sent += await db.tx(async (q: Queryable) => {
-      const { rows: [a] } = await q.query<{ user_id: string; name: string; filters: JobFilters; checked_at: Date; now: Date }>(
-        'select user_id, name, filters, checked_at, now() as now from alerts where id = $1 and active for update', [id])
+      const { rows: [a] } = await q.query<{ user_id: string; name: string; filters: JobFilters; skills: string[]; fresh: number[] }>(
+        `select a.user_id, a.name, a.filters, u.skills, array(select j.id from jobs j where j.first_seen > a.checked_at and j.closed_at is null and j.canonical) as fresh
+         from alerts a join users u on u.id = a.user_id where a.id = $1 and a.active for update of a`, [id])
       if (!a) return 0
-      const { where, params } = filterSql(a.filters)
-      const { rows: jobs } = await q.query<{ id: number }>(
-        `select j.id from jobs j join companies c on c.id = j.company_id where ${where} and j.first_seen > $${params.length + 1} order by j.posted_at desc limit 50`, [...params, a.checked_at])
+      const fresh = new Set(a.fresh)
+      const jobs = recent.filter((j) => fresh.has(j.id)).filter(matcher(a.filters, closure(a.skills))).slice(0, 50)
       await q.query('update alerts set checked_at = now() where id = $1', [id])
       if (!jobs.length) return 0
       const title = `${jobs.length === 50 ? '50 or more' : jobs.length} new ${jobs.length === 1 ? 'job matches' : 'jobs match'} “${a.name}”`
@@ -95,18 +98,6 @@ export async function runAlerts(db: Db): Promise<number> {
     })
   }
   return sent
-}
-
-/** Hacker News stories that mention a skill in the taxonomy. */
-async function ingestNews(db: Db, fetcher: Fetcher) {
-  const since = Math.floor(Date.now() / 1000) - 14 * 86_400
-  const body = await fetcher(`https://hn.algolia.com/api/v1/search?tags=story&numericFilters=points>80,created_at_i>${since}&hitsPerPage=500`) as { hits: any[] }
-  const rows = body.hits.filter((h) => /^https?:\/\//.test(h.url ?? '')).map((h) => ({ id: h.objectID, title: h.title, url: h.url, points: h.points, comments: h.num_comments ?? 0, posted_at: h.created_at, skills: findSkills(h.title) })).filter((h) => h.skills.length)
-  await db.query(`insert into news (id, title, url, points, comments, posted_at, skills)
-    select id, title, url, points, comments, posted_at, array(select jsonb_array_elements_text(skills))
-    from jsonb_to_recordset($1::jsonb) as r(id text, title text, url text, points int, comments int, posted_at timestamptz, skills jsonb)
-    on conflict (id) do update set points = excluded.points, comments = excluded.comments`, [JSON.stringify(rows)])
-  await db.query("delete from news where posted_at < now() - interval '30 days'")
 }
 
 export async function ingest(db: Db, { boards = BOARDS, fetcher = fetchJson, log = (_: SourceResult) => {} } = {}) {
@@ -125,8 +116,6 @@ export async function ingest(db: Db, { boards = BOARDS, fetcher = fetchJson, log
       results.push(r); log(r)
     }
   }))
-  let newsError: string | undefined
-  try { await ingestNews(db, fetcher) } catch (e) { newsError = (e as Error).message }
   const notified = await runAlerts(db)
   // Housekeeping: expired sessions, abandoned guests and old rate-limit rows would otherwise pile up.
   await db.query('delete from sessions where expires_at < now()')
@@ -135,5 +124,5 @@ export async function ingest(db: Db, { boards = BOARDS, fetcher = fetchJson, log
   const sum = (k: 'added' | 'updated' | 'closed') => results.reduce((n, r) => n + r[k], 0)
   const totals = { added: sum('added'), updated: sum('updated'), closed: sum('closed') }
   await db.query('update ingest_runs set finished_at = now(), sources = $2::jsonb, added = $3, updated = $4, closed = $5 where id = $1', [run!.id, JSON.stringify(results), totals.added, totals.updated, totals.closed])
-  return { ...totals, notified, newsError, results, failed: results.filter((r) => !r.ok) }
+  return { ...totals, notified, results, failed: results.filter((r) => !r.ok) }
 }

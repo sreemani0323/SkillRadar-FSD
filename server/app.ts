@@ -4,17 +4,19 @@ import { HTTPException } from 'hono/http-exception'
 import { secureHeaders } from 'hono/secure-headers'
 import { z } from 'zod'
 import type { Db } from './db'
-import { checkPassword, currentUser, decoyHash, endSession, hashPassword, publicUser, startSession, type User } from './auth'
-import { familySchema, filterSql, filtersSchema, skillsSchema } from './filters'
-import { getJob, jobPool, searchJobs, skillRows } from './jobs'
-import { judgeable, plan } from '../shared/match'
+import { checkPassword, currentUser, decoyHash, endSession, hashPassword, newRecoveryCode, publicUser, recoveryHash, renewSession, startSession, type User } from './auth'
+import { familySchema, filtersSchema, skillsSchema } from './filters'
+import { catalog, getJob, lastRun } from './jobs'
 import { STAGES } from '../shared/taxonomy'
 
 type Env = { Variables: { user: User } }
 const stageSchema = z.enum(STAGES)
 const idSchema = z.coerce.number().int().positive().max(2_147_483_647)
 const link = z.string().trim().max(2000).refine((u) => /^https?:\/\//i.test(u), 'Links must start with http:// or https://')
-const credentials = z.object({ email: z.string().trim().toLowerCase().pipe(z.email('Enter a valid email address')), password: z.string().min(8, 'Use at least 8 characters').max(200) })
+const password = z.string().min(8, 'Use at least 8 characters').max(200)
+const credentials = z.object({ email: z.string().trim().toLowerCase().pipe(z.email('Enter a valid email address')), password })
+/** Boards are read daily, and the scheduler can run many hours late. Past this, something is wrong. */
+const STALE_HOURS = 48
 
 const fail = (status: 400 | 401 | 403 | 404 | 409 | 413 | 429, message: string): never => { throw new HTTPException(status, { message }) }
 function parse<S extends z.ZodType>(schema: S, value: unknown): z.output<S> {
@@ -28,6 +30,14 @@ export function createApp(db: Db) {
   const app = new Hono<Env>().basePath('/api')
 
   app.use(secureHeaders())
+  app.use(async (c, next) => {
+    // One line per request that reached the function, with nothing personal in it: no query, cookie or address.
+    const started = performance.now(), id = c.req.header('x-vercel-id') ?? crypto.randomUUID()
+    await next()
+    const ms = Math.round(performance.now() - started)
+    c.header('server-timing', `app;dur=${ms}`)
+    if (process.env.VERCEL) console.log(JSON.stringify({ at: 'request', id, method: c.req.method, path: c.req.path, status: c.res.status, ms }))
+  })
   app.use(bodyLimit({ maxSize: 64 * 1024, onError: () => fail(413, 'That request is too large') }))
   app.use(async (c, next) => {
     // Browsers always send Origin on cross-site writes. With SameSite=Lax this closes off CSRF.
@@ -61,13 +71,31 @@ export function createApp(db: Db) {
     c.set('user', (await currentUser(c, db)) ?? fail(401, 'Sign in to do that'))
     await next()
   }
-  /** Public market data only changes when ingestion runs, so the CDN can hold it. */
-  const cached = (c: Context) => c.header('cache-control', 'public, max-age=60, s-maxage=600, stale-while-revalidate=3600')
+  /**
+   * Jobs change once a day, so the CDN answers nearly every visitor from a city near them. It refreshes behind
+   * the scenes, and keeps serving the last good copy for a week if the function or the database is down.
+   */
+  const cached = (c: Context) => c.header('cache-control', 'public, max-age=60, s-maxage=1800, stale-while-revalidate=86400, stale-if-error=604800')
 
-  app.get('/health', async (c) => { await db.query('select 1'); return c.json({ ok: true }) })
+  /** For an uptime monitor. It also fails when the daily import has stopped, which otherwise nobody would notice. */
+  app.get('/health', async (c) => {
+    const run = await lastRun(db)
+    const hours = run && Math.round((Date.now() - new Date(run.finishedAt).getTime()) / 3_600_000)
+    const ok = hours !== null && hours < STALE_HOURS
+    return c.json({ ok, hoursSinceImport: hours, boards: run && `${run.ok} of ${run.boards}` }, ok ? 200 : 503)
+  })
+  app.post('/errors', limit('errors', 20, 3600), async (c) => {
+    const report = await body(c, z.object({ message: z.string().max(500), stack: z.string().max(4000).default(''), path: z.string().max(200) }))
+    console.error(JSON.stringify({ at: 'browser', ...report }))
+    return c.json({ ok: true })
+  })
 
   // Account
-  app.get('/me', async (c) => { const u = await currentUser(c, db); return c.json({ user: u && publicUser(u) }) })
+  app.get('/me', async (c) => {
+    const u = await currentUser(c, db)
+    if (u) await renewSession(c, db, u.email === null)
+    return c.json({ user: u && publicUser(u) })
+  })
   app.post('/auth/guest', limit('guest', 20, 3600), async (c) => {
     const existing = await currentUser(c, db)
     if (existing) return c.json({ user: publicUser(existing) })
@@ -80,15 +108,15 @@ export function createApp(db: Db) {
     const input = await body(c, credentials.extend({ name: z.string().trim().min(1, 'Enter your name').max(80) }))
     const guest = await currentUser(c, db)
     if (guest?.email) fail(409, 'You are already signed in')
-    const hash = await hashPassword(input.password)
+    const hash = await hashPassword(input.password), recoveryCode = newRecoveryCode()
     try {
       // Registering as a guest upgrades the same row, so skills and tracked jobs carry over.
       const { rows: [u] } = guest
-        ? await db.query<User>('update users set email = $1, name = $2, password_hash = $3 where id = $4 returning *', [input.email, input.name, hash, guest.id])
-        : await db.query<User>('insert into users (email, name, password_hash) values ($1, $2, $3) returning *', [input.email, input.name, hash])
+        ? await db.query<User>('update users set email = $1, name = $2, password_hash = $3, recovery_hash = $4 where id = $5 returning *', [input.email, input.name, hash, recoveryHash(recoveryCode), guest.id])
+        : await db.query<User>('insert into users (email, name, password_hash, recovery_hash) values ($1, $2, $3, $4) returning *', [input.email, input.name, hash, recoveryHash(recoveryCode)])
       await endSession(c, db)
       await startSession(c, db, u!.id, false)
-      return c.json({ user: publicUser(u!) }, 201)
+      return c.json({ user: publicUser(u!), recoveryCode }, 201)
     } catch (e: any) {
       if (e.code === '23505') fail(409, 'That email already has an account. Sign in instead.')
       throw e
@@ -103,11 +131,43 @@ export function createApp(db: Db) {
     await startSession(c, db, u.id, false)
     return c.json({ user: publicUser(u) })
   })
+  /** Forgotten password. The code works once: using it signs every device out and issues a new one. */
+  app.post('/auth/recover', limit('auth', 15, 900), async (c) => {
+    const input = await body(c, credentials.extend({ code: z.string().max(60) }))
+    const hash = await hashPassword(input.password), recoveryCode = newRecoveryCode()
+    const u = await db.tx(async (q) => {
+      const { rows: [found] } = await q.query<User>('update users set password_hash = $3, recovery_hash = $4 where email = $1 and recovery_hash = $2 returning *', [input.email, recoveryHash(input.code), hash, recoveryHash(recoveryCode)])
+      if (!found) return fail(401, 'That email and recovery code don’t match')
+      await q.query('delete from sessions where user_id = $1', [found.id])
+      return found
+    })
+    await startSession(c, db, u.id, false)
+    return c.json({ user: publicUser(u), recoveryCode })
+  })
   app.post('/auth/logout', async (c) => { await endSession(c, db); return c.json({ ok: true }) })
   app.patch('/me', signedIn, async (c) => {
     const input = await body(c, z.object({ skills: skillsSchema.optional(), targetFamily: familySchema.optional() }))
     const { rows: [u] } = await db.query<User>('update users set skills = coalesce($2::text[], skills), target_family = coalesce($3, target_family) where id = $1 returning *', [c.var.user.id, input.skills ?? null, input.targetFamily ?? null])
     return c.json({ user: publicUser(u!) })
+  })
+  /** Asks for the password again, so an unlocked laptop isn't enough to take over an account. */
+  app.post('/me/recovery-code', signedIn, limit('auth', 15, 900), async (c) => {
+    const input = await body(c, z.object({ password: z.string().max(200) }))
+    const { rows: [u] } = await db.query<{ password_hash: string | null }>('select password_hash from users where id = $1', [c.var.user.id])
+    if (!u?.password_hash || !(await checkPassword(input.password, u.password_hash))) fail(401, 'That password is incorrect')
+    const recoveryCode = newRecoveryCode()
+    await db.query('update users set recovery_hash = $2 where id = $1', [c.var.user.id, recoveryHash(recoveryCode)])
+    return c.json({ recoveryCode })
+  })
+  app.get('/me/export', signedIn, async (c) => {
+    const own = async (sql: string) => (await db.query(sql, [c.var.user.id])).rows
+    const [applications, history, alerts] = await Promise.all([
+      own('select id, title, company, url, stage, notes, created_at, updated_at from applications where user_id = $1 order by id'),
+      own('select e.application_id, e.from_stage, e.to_stage, e.at from application_events e join applications a on a.id = e.application_id where a.user_id = $1 order by e.id'),
+      own('select name, filters, active, created_at from alerts where user_id = $1 order by id'),
+    ])
+    c.header('content-disposition', 'attachment; filename="skillradar-data.json"')
+    return c.json({ account: publicUser(c.var.user), applications, history, alerts })
   })
   app.delete('/me', signedIn, async (c) => {
     await endSession(c, db)
@@ -115,64 +175,12 @@ export function createApp(db: Db) {
     return c.json({ ok: true })
   })
 
-  // Jobs and market
-  app.get('/jobs', async (c) => {
-    const query = c.req.query()
-    // Visitors without an account keep their skills in the browser and send them along.
-    const { sort, page, skills } = parse(z.object({ skills: z.string().max(2000).default('').transform((s) => s.split(',').filter(Boolean)).pipe(skillsSchema), sort: z.enum(['match', 'new']).default('match'), page: z.coerce.number().int().min(1).max(500).default(1) }), query)
-    const filters = parse(filtersSchema, Object.fromEntries(Object.entries(query).filter(([, v]) => v !== '')))
-    return c.json(await searchJobs(db, filters, { sort, page, mine: (await currentUser(c, db))?.skills ?? skills }))
-  })
-  app.get('/pool', async (c) => { const jobs = await jobPool(db); cached(c); return c.json({ jobs }) })
+  // Jobs
+  app.get('/catalog', async (c) => { const data = await catalog(db); cached(c); return c.json(data) })
   app.get('/jobs/:id', async (c) => {
     const job = (await getJob(db, parse(idSchema, c.req.param('id')))) ?? fail(404, 'That job is no longer in our records')
-    const user = await currentUser(c, db)
-    const app = user && (await db.query('select id, stage from applications where user_id = $1 and job_id = $2', [user.id, job.id])).rows[0]
-    return c.json({ ...job, application: app ?? null })
-  })
-  app.get('/overview', async (c) => {
-    const one = async (sql: string) => (await db.query(sql)).rows
-    const [totals, companies, cities, families, levels, run] = await Promise.all([
-      one(`select count(*)::int as jobs, count(distinct company_id)::int as companies, (count(*) filter (where level in ('intern','fresher')))::int as fresher,
-        (count(*) filter (where posted_at > now() - interval '7 days'))::int as week from jobs where closed_at is null and canonical`),
-      one('select c.slug, c.name, count(*)::int as jobs from jobs j join companies c on c.id = j.company_id where j.closed_at is null and canonical group by c.id order by jobs desc, c.name'),
-      one('select city, count(*)::int as jobs from jobs, unnest(cities) as city where closed_at is null and canonical group by city order by jobs desc'),
-      one('select family, count(*)::int as jobs from jobs where closed_at is null and canonical group by family order by jobs desc'),
-      one('select level, count(*)::int as jobs from jobs where closed_at is null and canonical group by level'),
-      one('select finished_at as "finishedAt", added, closed, (select count(*)::int from jsonb_array_elements(sources) s where (s->>\'ok\')::boolean) as ok, jsonb_array_length(sources) as boards from ingest_runs where finished_at is not null order by id desc limit 1'),
-    ])
     cached(c)
-    return c.json({ ...totals[0], companyList: companies, cities, families, levels, lastRun: run[0] ?? null })
-  })
-  app.get('/market', async (c) => {
-    const f = parse(filtersSchema.pick({ family: true, level: true }), c.req.query())
-    const { where, params } = filterSql(f)
-    const base = `with pool as (select j.id, j.posted_at from jobs j join companies c on c.id = j.company_id where ${where})`
-    const [total, skills, pairs, months] = await Promise.all([
-      db.query<{ n: number }>(`${base} select count(*)::int as n from pool`, params),
-      db.query(`${base} select s.skill as slug, count(*)::int as jobs, (count(*) filter (where s.required))::int as required from pool p join job_skills s on s.job_id = p.id group by s.skill order by jobs desc, slug limit 25`, params),
-      // Lift: how much more often two skills appear together than chance alone would give.
-      db.query(`${base}, k as (select s.skill, s.job_id from pool p join job_skills s on s.job_id = p.id), n as (select skill, count(*)::float as c from k group by skill)
-        select a.skill as a, b.skill as b, count(*)::int as jobs, round((count(*) * (select count(*) from pool) / (max(na.c) * max(nb.c)))::numeric, 1)::float as lift
-        from k a join k b on a.job_id = b.job_id and a.skill < b.skill join n na on na.skill = a.skill join n nb on nb.skill = b.skill
-        group by a.skill, b.skill having count(*) >= 8 order by lift desc, jobs desc limit 12`, params),
-      db.query(`${base}, m as (select id, date_trunc('month', posted_at) as month from pool where posted_at > date_trunc('month', now()) - interval '5 months')
-        select to_char(m.month, 'YYYY-MM') as month, (select count(*)::int from m m2 where m2.month = m.month) as total, s.skill as slug, count(*)::int as jobs
-        from m join job_skills s on s.job_id = m.id group by m.month, s.skill order by m.month`, params),
-    ])
-    cached(c)
-    return c.json({ jobs: total.rows[0]!.n, skills: skills.rows, pairs: pairs.rows, months: months.rows })
-  })
-  /** The planner. Takes skills in the body, so it works before anyone signs up and nothing is stored. */
-  app.post('/plan', limit('plan', 120, 60), async (c) => {
-    const input = await body(c, z.object({ skills: skillsSchema, family: familySchema.optional(), early: z.boolean().default(true), steps: z.number().int().min(1).max(8).default(5) }))
-    const rows = (await skillRows(db, { family: input.family, ...(input.early ? { level: 'early' as const } : {}) })).filter((r) => judgeable(r.skills))
-    return c.json(plan(rows.map((r) => r.skills), input.skills, input.steps))
-  })
-  app.get('/news', async (c) => {
-    const { rows } = await db.query('select id, title, url, points, comments, skills, posted_at as "postedAt" from news order by posted_at desc limit 60')
-    cached(c)
-    return c.json({ news: rows })
+    return c.json(job)
   })
 
   // Applications

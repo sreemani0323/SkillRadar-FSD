@@ -6,6 +6,12 @@
     <title>SkillRadar: see which tech jobs fit you</title>
     <meta name="description" content="Tap the skills you have. SkillRadar checks them against live tech jobs in India, shows which ones fit you now, and which skill to learn next." />
     <meta name="theme-color" content="#ffffff" />
+    <meta property="og:title" content="SkillRadar: see which tech jobs fit you" />
+    <meta property="og:description" content="Tap the skills you have and see which live tech jobs in India fit you now, and which skill to learn next." />
+    <meta property="og:type" content="website" />
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <!-- Fetched alongside the code rather than after it, because every page needs it. -->
+    <link rel="preload" href="/api/catalog" as="fetch" crossorigin="anonymous" />
     <link rel="icon" href="/icon.svg" type="image/svg+xml" />
   </head>
   <body>

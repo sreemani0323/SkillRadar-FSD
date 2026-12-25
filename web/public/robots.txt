@@ -1,0 +1,8 @@
+User-agent: *
+Disallow: /api/
+Disallow: /account
+Disallow: /tracker
+Disallow: /alerts
+Allow: /
+
+Sitemap: https://skill-radar-fsd-3ch7.vercel.app/sitemap.xml

@@ -49,6 +49,20 @@ describe('extractJobSkills', () => {
     expect(got.every((s) => s.required)).toBe(true)
     expect(got.map((s) => s.slug).sort()).toEqual(['java', 'kafka', 'sql'])
   })
+  it('separates sentences that a job board ran together', () => {
+    const got = extractJobSkills('Qualifications\nBuild pages in Angular.Strong proficiency in C#.Experience with JavaScript and CSS.Familiarity with databases (e.g., MySQL, SQL Server).Good to have skills:Docker')
+    const must = got.filter((s) => s.required && s.grp === null).map((s) => s.slug)
+    expect(must).toEqual(expect.arrayContaining(['angular', 'csharp', 'javascript', 'css']))
+    expect(got.find((s) => s.slug === 'docker')).toMatchObject({ required: false })
+    expect(extractJobSkills('Requirements\n- Node.JS, ASP.NET and Vue.Js').map((s) => s.slug)).toEqual(expect.arrayContaining(['nodejs', 'dotnet', 'vue']))
+  })
+  it('makes a skill in the title a must-have, unless the title offers a choice', () => {
+    const got = extractJobSkills('You will use tools such as Angular, HTML or CSS. Also Git, SQL', '', 'Full Stack with C# & Angular')
+    for (const slug of ['csharp', 'angular']) expect(got.find((s) => s.slug === slug)).toEqual({ slug, required: true, grp: null })
+    const either = extractJobSkills('', '', 'Backend Engineer (Java or Go)')
+    expect(new Set(either.map((s) => s.grp)).size).toBe(1)
+    expect(either[0]!.grp).not.toBeNull()
+  })
   it('ignores company boilerplate', () => {
     expect(slugs('About us\nOur platform runs on Kafka and Redis.\nRequirements\n- Java')).toEqual(['java'])
     expect(slugs('MongoDB is a leader.\nRequirements\n- Java', 'MongoDB')).toEqual(['java'])
@@ -66,7 +80,7 @@ test.each([
 ])('extractYears: %s', (text, expected) => expect(extractYears(text)).toEqual(expected))
 
 test.each([
-  ['Senior Software Engineer', 1, 'senior'], ['Software Engineer Intern', null, 'intern'], ['Software Engineer', 1, 'fresher'], ['Software Engineer', 3, 'junior'],
+  ['Senior Software Engineer', 1, 'senior'], ['Software Engineer Intern', null, 'intern'], ['Software Engineer', 1, 'fresher'], ['Software Engineer', 2, 'junior'], ['Software Engineer', 3, 'mid'],
   ['Software Engineer', 5, 'mid'], ['Software Engineer', 8, 'senior'], ['Software Engineer', null, null], ['SDE I', null, 'fresher'], ['SDE II', null, 'junior'], ['Internal Tools Engineer', null, null],
 ] as const)('classifyLevel: %s, %s years', (title, years, expected) => expect(classifyLevel(title, years)).toBe(expected))
 

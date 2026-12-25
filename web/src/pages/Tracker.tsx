@@ -1,12 +1,11 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import { Link } from 'react-router'
 import { STAGES, type Stage } from '../../../shared/taxonomy'
-import { ago, api, plural, useMe, type Application } from '../api'
+import { ago, api, plural, useBoard, useMe, usePageTitle, type Application, type Board } from '../api'
 import { AuthPanel, Empty, ErrorNote, Loading } from '../ui'
 
 const NAMES: Record<Stage, string> = { saved: 'Saved', applied: 'Applied', interview: 'Interview', offer: 'Offer', rejected: 'Not selected' }
-type Board = { applications: Application[]; reached: Partial<Record<Stage, number>> }
 
 function Card({ app, change, remove }: { app: Application; change: (c: { stage?: Stage; notes?: string }) => void; remove: () => void }) {
   const [notes, setNotes] = useState<string | null>(null)
@@ -36,7 +35,8 @@ export default function Tracker() {
   const { data: user, isPending } = useMe()
   const [adding, setAdding] = useState(false)
   const [over, setOver] = useState<Stage | null>(null)
-  const { data, error, refetch } = useQuery({ queryKey: ['applications'], queryFn: () => api<Board>('/applications'), enabled: Boolean(user) })
+  const { data, error, refetch } = useBoard()
+  usePageTitle('Your applications')
   const refresh = () => qc.invalidateQueries({ queryKey: ['applications'] })
   const change = useMutation({
     // Changes run one at a time, each against the newest version we hold. Otherwise a quick second
@@ -80,7 +80,7 @@ export default function Tracker() {
       <ErrorNote error={error} retry={() => void refetch()} />
       <ErrorNote error={change.error ?? remove.error} />
       {!data && !error && <Loading what="applications" />}
-      {data && !apps.length && !adding && <Empty title="Nothing tracked yet"><p>Save a job from the list, or add one you found elsewhere. You’ll see here when it’s time to follow up.</p><Link className="button" to="/jobs">Browse jobs</Link></Empty>}
+      {data && !apps.length && !adding && <Empty title="Nothing tracked yet"><p>Save a job from the list, or <Link to="/check">check one you found elsewhere</Link> and add it. You’ll see here when it’s time to follow up.</p><Link className="button" to="/jobs">Browse jobs</Link></Empty>}
       {apps.length > 0 && (
         <>
           {reached('applied') > 0 && <p className="lead">You’ve applied to {plural(reached('applied'), 'job')}{reached('interview') > 0 && <>, and {reached('interview')} led to an interview</>}.{reached('offer') > 0 && <> You have {plural(reached('offer'), 'offer')}.</>}</p>}

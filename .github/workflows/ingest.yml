@@ -1,6 +1,7 @@
 name: Refresh jobs
 on:
-  schedule: [{ cron: '30 1 * * *' }] # 07:00 in India
+  # 00:47 in India. GitHub has started this about six hours late, so aim for the night, and off the busy top of the hour.
+  schedule: [{ cron: '17 19 * * *' }]
   workflow_dispatch:
 permissions: { contents: read }
 concurrency: { group: ingest, cancel-in-progress: false }

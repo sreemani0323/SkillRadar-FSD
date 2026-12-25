@@ -193,7 +193,7 @@ export const FAMILIES = {
 } as const
 export type Family = keyof typeof FAMILIES
 
-export const LEVELS = { intern: 'Internship', fresher: 'Fresher (0–1 years)', junior: 'Early career (2–3 years)', mid: 'Mid level', senior: 'Senior' } as const
+export const LEVELS = { intern: 'Internship', fresher: 'Fresher (0–1 years)', junior: 'Early career (2 years)', mid: 'Mid level (3–5 years)', senior: 'Senior' } as const
 export type Level = keyof typeof LEVELS
 
 export const STAGES = ['saved', 'applied', 'interview', 'offer', 'rejected'] as const

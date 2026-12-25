@@ -1,7 +1,8 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { useSyncExternalStore } from 'react'
+import { useEffect, useSyncExternalStore } from 'react'
 import type { JobSkill } from '../../shared/extract'
-import type { Family, Level, Stage } from '../../shared/taxonomy'
+import type { CatalogJob, JobFilters } from '../../shared/filter'
+import type { Family, Stage } from '../../shared/taxonomy'
 import { SKILL_BY_SLUG } from '../../shared/taxonomy'
 
 export class ApiError extends Error { constructor(message: string, public status: number) { super(message) } }
@@ -17,20 +18,37 @@ export async function api<T>(path: string, method = 'GET', body?: unknown): Prom
 }
 
 export interface User { name: string; email: string | null; guest: boolean; skills: string[]; targetFamily: Family }
-export interface Job {
-  id: number; title: string; family: Family; level: Level | null; minYears: number | null; maxYears: number | null; location: string; remote: boolean
-  url: string; postedAt: string; closedAt: string | null; company: string; companySlug: string; skills: JobSkill[]; score: number | null
-}
-export interface JobDetail extends Job { description: string; application: { id: number; stage: Stage } | null }
+export interface JobDetail extends Omit<CatalogJob, 'skills' | 'also' | 'cities'> { skills: JobSkill[]; url: string; closedAt: string | null; description: string }
 export interface Application { id: number; jobId: number | null; title: string; company: string; url: string | null; stage: Stage; notes: string; version: number; createdAt: string; updatedAt: string; jobClosed: boolean | null }
-export interface Overview {
-  jobs: number; companies: number; fresher: number; week: number
-  companyList: { slug: string; name: string; jobs: number }[]; cities: { city: string; jobs: number }[]; families: { family: Family; jobs: number }[]
-  lastRun: { finishedAt: string; added: number; closed: number; ok: number; boards: number } | null
+export interface Board { applications: Application[]; reached: Partial<Record<Stage, number>> }
+export interface Alerts {
+  alerts: { id: number; name: string; filters: JobFilters; active: boolean }[]
+  notifications: { id: number; title: string; read: boolean; createdAt: string; jobs: { id: number; title: string; company: string }[] }[]
 }
 
 export const useMe = () => useQuery({ queryKey: ['me'], queryFn: () => api<{ user: User | null }>('/me').then((r) => r.user), staleTime: Infinity })
-export const useOverview = () => useQuery({ queryKey: ['overview'], queryFn: () => api<Overview>('/overview'), staleTime: 300_000 })
+export const useBoard = () => { const { data: user } = useMe(); return useQuery({ queryKey: ['applications'], queryFn: () => api<Board>('/applications'), enabled: Boolean(user) }) }
+export const useAlerts = () => { const { data: user } = useMe(); return useQuery({ queryKey: ['alerts'], queryFn: () => api<Alerts>('/alerts'), enabled: Boolean(user) }) }
+
+/** Saves a search as an alert. The first one quietly starts a guest account, because an alert needs somewhere to live. */
+export function useWatch() {
+  const qc = useQueryClient()
+  const { data: user } = useMe()
+  const guest = useAuth('guest')
+  return useMutation({
+    mutationFn: async (alert: { name: string; filters: JobFilters }) => { if (!user) await guest.mutateAsync(); return api('/alerts', 'POST', alert) },
+    onSuccess: async () => { await qc.cancelQueries({ queryKey: ['alerts'] }); await qc.invalidateQueries({ queryKey: ['alerts'] }) },
+  })
+}
+
+let reports = 0
+/** Sends a crash to the server log, so a fault on someone's phone doesn't go unnoticed. Never includes what they typed. */
+export function report(error: unknown) {
+  if (reports++ >= 3) return
+  const e = error instanceof Error ? error : new Error(String(error))
+  void fetch('/api/errors', { method: 'POST', keepalive: true, headers: { 'content-type': 'application/json' }, body: JSON.stringify({ message: e.message.slice(0, 500), stack: (e.stack ?? '').slice(0, 4000), path: location.pathname }) }).catch(() => {})
+}
+export function usePageTitle(title?: string) { useEffect(() => { document.title = title ? `${title} | SkillRadar` : 'SkillRadar: see which tech jobs fit you' }, [title]) }
 
 // Before someone has an account their skills live in this browser only.
 const KEY = 'skills'
@@ -57,7 +75,7 @@ export const localSkills = readLocal
 
 export function useSkills() {
   const qc = useQueryClient()
-  const { data: user, isPending } = useMe()
+  const { data: user } = useMe()
   const local = useSyncExternalStore(subscribe, readLocal)
   const save = useMutation({
     mutationFn: (skills: string[]) => api('/me', 'PATCH', { skills }),
@@ -66,7 +84,6 @@ export function useSkills() {
     onError: () => qc.invalidateQueries({ queryKey: ['me'] }),
   })
   return {
-    ready: !isPending,
     skills: user ? user.skills : local,
     setSkills: (skills: string[]) => { if (user) save.mutate(skills); else writeLocal(skills) },
     error: save.error,
@@ -74,15 +91,16 @@ export function useSkills() {
 }
 
 /** Signing in changes who every answer belongs to, so everything personal is fetched again. */
-export function useAuth(action: 'login' | 'register' | 'guest' | 'logout') {
+export function useAuth(action: 'login' | 'register' | 'guest' | 'logout' | 'recover') {
   const qc = useQueryClient()
   return useMutation({
     mutationFn: async (input: object | void) => {
-      const { user } = await api<{ user?: User }>(`/auth/${action}`, 'POST', action === 'guest' ? { skills: localSkills() } : input ?? {})
+      const { user, recoveryCode } = await api<{ user?: User; recoveryCode?: string }>(`/auth/${action}`, 'POST', action === 'guest' ? { skills: localSkills() } : input ?? {})
+      if (recoveryCode) qc.setQueryData(['recovery'], recoveryCode)
       if (user && !user.skills.length && localSkills().length) return (await api<{ user: User }>('/me', 'PATCH', { skills: localSkills() })).user
       return user ?? null
     },
-    onSuccess: (user) => { qc.removeQueries({ predicate: (q) => q.queryKey[0] !== 'me' && q.queryKey[0] !== 'overview' }); qc.setQueryData(['me'], user) },
+    onSuccess: (user) => { qc.removeQueries({ predicate: (q) => !['me', 'catalog', 'job', 'recovery'].includes(q.queryKey[0] as string) }); qc.setQueryData(['me'], user) },
   })
 }
 

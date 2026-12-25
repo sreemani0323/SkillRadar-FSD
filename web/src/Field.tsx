@@ -3,7 +3,7 @@ import { Link, useNavigate } from 'react-router'
 import { TARGET } from '../../shared/match'
 import { skillName } from '../../shared/taxonomy'
 import { plural } from './api'
-import type { Fit } from './fit'
+import type { Fit } from './catalog'
 import { verdict } from './ui'
 
 /** Every job is one bubble, placed by how much of it you cover. Adding a skill moves bubbles over the line. */
@@ -24,7 +24,7 @@ export function Field({ fits, trying }: { fits: Fit[]; trying: { fits: Fit[]; sl
   const layout = useMemo(() => {
     const binOf = (s: number) => Math.min(bins - 1, Math.floor(s * bins + 1e-9))
     const counts = Array<number>(bins).fill(0)
-    for (const f of shown) counts[binOf(f.score)]!++
+    for (const f of shown) counts[binOf(f.score!)]!++
     const binW = width / bins
     const room = binW - 6
     // The largest bubble at which the fullest column still fits.
@@ -35,7 +35,7 @@ export function Field({ fits, trying }: { fits: Fit[]; trying: { fits: Fit[]; sl
     const next = Array<number>(bins).fill(0)
     const was = new Map(fits.map((f) => [f.job.id, f.strong]))
     return { pitch, binW, dots: shown.map((f) => {
-      const b = binOf(f.score), i = next[b]!++
+      const b = binOf(f.score!), i = next[b]!++
       return { f, x: b * binW + inset + (i % cols + 0.5) * pitch, y: height - (Math.floor(i / cols) + 0.5) * pitch, gained: f.strong && !was.get(f.job.id) }
     }) }
   }, [shown, fits, bins, width, height])
@@ -63,7 +63,7 @@ export function Field({ fits, trying }: { fits: Fit[]; trying: { fits: Fit[]; sl
           </svg>
         )}
       </div>
-      <p className="field-note">{pick ? <><Link to={`/jobs/${pick.job.id}`}>{pick.job.title}</Link>, {pick.job.company}. {verdict(pick.score, pick.away, pick.job.minYears)}</> : trying ? <>Yellow bubbles are jobs {skillName(trying.slug)} would add.</> : 'Each bubble is one open job. Pick one to see it.'}</p>
+      <p className="field-note">{pick ? <><Link to={`/jobs/${pick.job.id}`}>{pick.job.title}</Link>, {pick.job.company}. {verdict(pick.score!, pick.away, pick.job)}</> : trying ? <>Yellow bubbles are jobs {skillName(trying.slug)} would add.</> : 'Each bubble is one open job. Pick one to see it.'}</p>
     </div>
   )
 }
