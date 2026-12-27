@@ -10,14 +10,14 @@
 | Fresh jobs | Once a day | Scheduled import |
 | Never lose someone's tracker | No silent overwrites | Transactions, version numbers, history |
 
-**Size today:** about 1,100 open jobs from 92 boards. The catalogue is roughly 490 KB, or 64 KB gzipped.
+**Size today:** about 1,100 open jobs from 97 boards. The catalogue is roughly 490 KB, or 64 KB gzipped.
 
 ## High-level design
 
 ```mermaid
 flowchart LR
   subgraph Daily["Write path, once a day"]
-    GH[GitHub Actions] --> ATS[92 public job boards]
+    GH[GitHub Actions] --> ATS[97 public job boards]
     ATS --> N[Normalise and extract skills] --> DB[(Postgres on Neon)]
     DB --> AL[Match alerts] --> DB
   end

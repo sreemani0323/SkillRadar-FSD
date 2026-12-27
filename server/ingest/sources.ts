@@ -1,12 +1,12 @@
-import { classifyFamily, htmlToText } from '../../shared/extract'
+import { classifyFamily, classifyLevel, htmlToText, parseLocation } from '../../shared/extract'
 
 /** What every job board is reduced to before anything else looks at it. */
 export interface RawJob { externalId: string; title: string; location: string; remote: boolean; url: string; text: string; postedAt: string; entry?: 'intern' | 'fresher' }
-export type Ats = 'greenhouse' | 'lever' | 'ashby' | 'smartrecruiters'
-export interface Board { ats: Ats; token: string; slug: string; name: string }
+export type Ats = 'greenhouse' | 'lever' | 'ashby' | 'smartrecruiters' | 'eightfold'
+export interface Board { ats: Ats; token: string; slug: string; name: string; /** Keep only jobs asking for up to 3 years, or not saying. */ early?: boolean }
 
 const b = (ats: Ats, token: string, name: string, slug = token): Board => ({ ats, token, name, slug })
-/** Companies that hire in India and publish their openings through a public, documented job-board API. */
+/** Companies that hire in India and let anyone read their openings: a documented public API or, for Eightfold, an API their robots.txt opens to all. */
 export const BOARDS: Board[] = [
   b('greenhouse', 'razorpaysoftwareprivatelimited', 'Razorpay', 'razorpay'), b('greenhouse', 'groww', 'Groww'),
   b('greenhouse', 'inmobi', 'InMobi'), b('greenhouse', 'glance', 'Glance'), b('greenhouse', 'sigmoid', 'Sigmoid'),
@@ -44,10 +44,13 @@ export const BOARDS: Board[] = [
   b('lever', 'safe', 'Safe Security', 'safesecurity'), b('lever', 'extremenetworks', 'Extreme Networks'),
   b('ashby', 'aiprise', 'AiPrise'), b('ashby', 'lyzr', 'Lyzr'), b('ashby', 'uptimeai', 'UptimeAI'), b('ashby', 'bolna', 'Bolna'),
   b('smartrecruiters', 'PHONEPELIMITED', 'PhonePe', 'phonepe'), b('smartrecruiters', 'Ixigo', 'ixigo', 'ixigo'),
-  b('smartrecruiters', 'Sutherland', 'Sutherland', 'sutherland'),
+  b('smartrecruiters', 'Sutherland', 'Sutherland', 'sutherland'), b('greenhouse', 'deepintent', 'DeepIntent'), b('ashby', 'cerebras', 'Cerebras'),
+  // Large campus recruiters. Most of their jobs are senior ones that would bury the beginner ones, so those are left out. Microsoft and Qualcomm are missing because they refuse after a few requests.
+  ...([['paypal', 'PayPal'], ['ericsson', 'Ericsson'], ['nvidia', 'NVIDIA']] as const)
+    .map(([token, name]) => ({ ...b('eightfold', token, name), early: true })),
 ]
 
-type OnePage = Exclude<Ats, 'smartrecruiters'>
+type OnePage = Exclude<Ats, 'smartrecruiters' | 'eightfold'>
 const URLS: Record<OnePage, (t: string) => string> = {
   greenhouse: (t) => `https://boards-api.greenhouse.io/v1/boards/${t}/jobs?content=true`,
   lever: (t) => `https://api.lever.co/v0/postings/${t}?mode=json`,
@@ -73,17 +76,18 @@ const PARSERS: Record<OnePage, (body: any) => RawJob[]> = {
   })),
 }
 
-export type Fetcher = (url: string) => Promise<unknown>
+/** With `insist: false`, being told to slow down is final instead of a reason to try again. */
+export type Fetcher = (url: string, options?: { insist: boolean }) => Promise<any>
 
 /** Retries transient failures with backoff. A 4xx other than 429 won't fix itself, so it fails at once. */
-export const fetchJson: Fetcher = async (url) => {
+export const fetchJson: Fetcher = async (url, { insist } = { insist: true }) => {
   for (let attempt = 0; ; attempt++) {
     let failure: Error
     try {
       const res = await fetch(url, { signal: AbortSignal.timeout(25_000), headers: { accept: 'application/json' } })
       if (res.ok) return await res.json()
-      failure = new Error(`HTTP ${res.status}`)
-      if (res.status < 500 && res.status !== 429) throw Object.assign(failure, { permanent: true })
+      failure = Object.assign(new Error(`HTTP ${res.status}`), { status: res.status })
+      if (res.status < 500 && !(insist && res.status === 429)) throw Object.assign(failure, { permanent: true })
     } catch (e) {
       failure = e as Error
       if ((failure as any).permanent) throw failure
@@ -126,7 +130,56 @@ async function fetchSmartRecruiters(token: string, fetcher: Fetcher, known: Read
   return { fetched: listed.length, jobs, unchanged: tech.filter((p) => known.has(p.id)).map((p) => p.id) }
 }
 
-export async function fetchBoard(board: Board, fetcher: Fetcher, known: ReadonlySet<string> = new Set()): Promise<BoardResult> {
+/** Eightfold refuses fast readers across all its boards, so they take turns, slowly, and all stop once it says no. */
+export interface Lane { gapMs: number; board: Promise<unknown>; refused?: string }
+export const newLane = (gapMs = 3000): Lane => ({ gapMs, board: Promise.resolve() })
+async function ask(lane: Lane, fetcher: Fetcher, url: string): Promise<any> {
+  if (lane.refused) throw new Error(`Skipped: Eightfold answered ${lane.refused} earlier in this run`)
+  try { return await fetcher(url, { insist: false }) } catch (e) {
+    if ([403, 429].includes((e as any).status)) lane.refused = (e as Error).message
+    throw e
+  } finally { if (!lane.refused) await new Promise((r) => setTimeout(r, lane.gapMs)) }
+}
+
+/** Lists ten postings at a time, without their text. Senior titles are dropped before asking for it. */
+async function fetchEightfold(token: string, fetcher: Fetcher, known: ReadonlySet<string>, lane: Lane): Promise<BoardResult> {
+  const api = `https://${token}.eightfold.ai/api/pcsx`, domain = `${token}.com`
+  const listed = new Map<string, any>()
+  let total = 1
+  for (let start = 0; start < total; start += 10) {
+    const { data } = await ask(lane, fetcher, `${api}/search?domain=${domain}&query=&location=India&start=${start}`)
+    total = data.count
+    for (const p of data.positions) listed.set(String(p.id), p)
+    if (!data.positions.length) break
+  }
+  // A short list would close jobs that are still open. A few repeats are normal, as postings move between pages.
+  if (total && listed.size < total * 0.9) throw new Error(`Only ${listed.size} of ${total} postings were listed`)
+  const place = (p: any) => (p.locations ?? []).join('; ')
+  const wanted = [...listed].filter(([, p]) => classifyFamily(p.name) && classifyLevel(p.name, null) !== 'senior' && parseLocation(place(p)).india)
+  const jobs: RawJob[] = []
+  for (const [id, p] of wanted) {
+    if (known.has(id)) continue
+    let data: any
+    try { ({ data } = await ask(lane, fetcher, `${api}/position_details?position_id=${id}&domain=${domain}&hl=en`)) } catch (e) {
+      if (lane.refused && jobs.length) break // Keep what was read. Tomorrow's run picks up the rest.
+      throw e
+    }
+    jobs.push({
+      externalId: id, title: p.name.trim(), url: data.publicUrl ?? `https://${token}.eightfold.ai/careers/job/${id}`, text: htmlToText(data.jobDescription ?? ''),
+      location: place(p), remote: p.workLocationOption === 'remote', postedAt: new Date(p.postedTs * 1000).toISOString(),
+    })
+  }
+  // Anything listed but not read this time is still open, whether it was known or the reading was cut short.
+  const read = new Set(jobs.map((j) => j.externalId))
+  return { fetched: listed.size, jobs, unchanged: wanted.map(([id]) => id).filter((id) => !read.has(id)) }
+}
+
+export async function fetchBoard(board: Board, fetcher: Fetcher, known: ReadonlySet<string> = new Set(), lane = newLane()): Promise<BoardResult> {
+  if (board.ats === 'eightfold') {
+    const turn = lane.board.then(() => fetchEightfold(board.token, fetcher, known, lane))
+    lane.board = turn.catch(() => {})
+    return turn
+  }
   if (board.ats === 'smartrecruiters') return fetchSmartRecruiters(board.token, fetcher, known)
   const jobs = PARSERS[board.ats](await fetcher(URLS[board.ats](board.token)))
   return { fetched: jobs.length, jobs, unchanged: [] }

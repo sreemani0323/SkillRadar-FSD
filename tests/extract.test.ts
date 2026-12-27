@@ -86,7 +86,7 @@ test.each([
 
 test.each([
   ['Machine Learning Engineer', 'ml'], ['Full Stack Developer', 'fullstack'], ['SDE 2', 'software'], ['Site Reliability Engineer', 'devops'], ['Android Developer', 'mobile'],
-  ['Data Analyst', 'analytics'], ['Sales Engineer', null], ['Product Manager, AI', null], ['Mechanical Engineer', null], ['Talent Partner', null],
+  ['Data Analyst', 'analytics'], ['Sales Engineer', null], ['Product Manager, AI', null], ['Mechanical Engineer', null], ['Talent Partner', null], ['ASIC Verification Engineer', null], ['Power Architecture Engineer', null],
 ])('classifyFamily: %s', (title, expected) => expect(classifyFamily(title)).toBe(expected))
 
 test('parseLocation', () => {
@@ -153,4 +153,9 @@ describe('mistakes the accuracy check found', () => {
     extractJobSkills(`Requirements\n${'Go, Python/ (C++ or '.repeat(3000)}`); extractJobSkills('('.repeat(60_000)); extractJobSkills(`windows ${'a '.repeat(30_000)}android iOS`)
     expect(performance.now() - start).toBeLessThan(3000)
   })
+})
+
+test('a vice president of any kind is senior', () => {
+  expect(classifyLevel('Core Java Developer - Assistant Vice President', null)).toBe('senior')
+  expect(classifyLevel('Associate Vice President - Data Analytics', 1)).toBe('senior')
 })
