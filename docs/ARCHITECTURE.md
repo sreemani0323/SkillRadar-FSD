@@ -117,6 +117,6 @@ Migrations run as soon as they reach `main` and must keep the running version wo
 ## Known limits
 
 - **No email.** There's no address verification, and alerts appear only in the app. Password resets use a recovery code instead.
-- **Extraction accuracy isn't measured** on a labelled set, only by unit tests and reading samples.
+- **Reading postings isn't perfect.** On 60 postings it hadn't seen, it scored 89% on must-haves, before a further round of fixes. The [design notes](DESIGN.md#extracting-skills) explain the measurement and its limits.
 - **The import depends on GitHub's scheduler**, which has started hours late, and which pauses after 60 days without repository activity.
 - **Cold starts** remain for the first personal request after a quiet spell, because the free database sleeps.

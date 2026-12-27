@@ -32,6 +32,7 @@ Open http://localhost:5173. The first start loads live jobs, which takes about a
 | `npm run ingest` | Refreshes jobs and alerts |
 | `npm run typecheck` | Type-checks everything |
 | `npm test` | Unit, API and ingestion tests. Set `TEST_DATABASE_URL` to use a real Postgres server |
+| `npm run accuracy` | Scores the skill reader against 120 labelled postings. Add `-- --load` the first time |
 | `npm run build` then `npm run test:e2e` | Browser tests on desktop and phone sizes, with accessibility checks |
 
 ## How it fits together

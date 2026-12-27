@@ -53,11 +53,31 @@ There is one implementation, in `shared/match.ts`. The browser ranks with it and
 
 Rules, not a language model: free, instant, reproducible and testable. Ambiguous words get their own patterns, so "Go" doesn't match "go-to-market" and "R" doesn't match "R&D". Section headings decide whether something is required, preferred, a duty or company boilerplate.
 
-**A bug worth remembering.** Any skill named outside the nice-to-haves used to count as a must-have. One frontend role for beginners asked for six skills and was scored on ten, because its introduction mentions the company's Android and Flutter kits. Now a posting's own requirements list is the authority, unless it names fewer than three skills.
+**A bug worth remembering.** Any skill named outside the nice-to-haves used to count as a must-have. One frontend role for beginners asked for six skills and was scored on ten, because its introduction mentions the company's Android and Flutter kits. Now a posting's own requirements list is the authority, unless it names only one skill.
 
 **Another one.** Some boards strip line breaks, leaving "…using C#.Experience with Angular". A whole paragraph then read as one sentence, and a single "e.g." turned every skill in it into "any one of these will do". Run-together sentences are now split first.
 
-**Limits.** It only knows the skills in `shared/taxonomy.ts` and it misses paraphrases. Accuracy has been checked by reading samples and by unit tests, not measured on a labelled set. That would be the first thing to add.
+**How accurate it is.** 120 real postings, at most three per company, were read and labelled, then compared with what the rules find. Half were used to find mistakes. The other half stayed unread until the first round of fixes was finished, so its first score is the fair one.
+
+| On the 60 held-back postings | Before | First round, unseen | Now, no longer unseen |
+| --- | --- | --- | --- |
+| Skills found (F1) | 93.8% | **95.7%** | 98.5% |
+| Must-haves (F1) | 88.0% | **88.8%** | 96.4% |
+| Years of experience | 88.3% | **95.0%** | 100% |
+| Average match score error | 4.6 points | **3.1 points** | 2.1 points |
+
+The first round took must-haves from 90.9% to 95.0% on the half it was tuned on, but only from 88.0% to 88.8% on the unseen half: most of that gain was fitting to the examples. The unseen half then showed new kinds of mistake, such as "(AWS preferred, GCP acceptable)" making a whole line optional. Fixing those gave the last column, which will overstate accuracy on new postings. Expect something between the last two columns.
+
+What to know about the labels:
+
+- Claude read and labelled the postings, and no person has checked them yet.
+- Labels for six postings in the tuning half were corrected after a first scoring, four of them because the reading copy had hidden lines. Every column uses the corrected labels. Five held-back levels were also changed to match the app's own definition of "fresher".
+- Skills whose status was arguable are marked unclear and not scored.
+- Half the sample was drawn from postings that looked junior or didn't state a level, because those matter most here.
+
+`npm run accuracy` repeats the comparison, and `-- --list` prints every mistake. The labels are in `accuracy/labels.txt`. The postings' text belongs to the employers, so it isn't in the repository: `-- --load` copies it from your own database. CI doesn't have that text, so there the rules are guarded by one short written example per kind of mistake.
+
+**Limits.** It only knows the skills in `shared/taxonomy.ts` and it misses paraphrases.
 
 ## Ingestion
 

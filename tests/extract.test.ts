@@ -108,3 +108,49 @@ test.each([
 ])('parseSkillList reads %j', (text, slugs, unknown) => { expect(parseSkillList(text)).toEqual({ slugs, unknown }) })
 
 test('resolveSkill accepts aliases in any case', () => { expect(resolveSkill('K8s')).toBe('kubernetes'); expect(resolveSkill('nonsense')).toBeUndefined() })
+
+// One sentence for each kind of mistake found by comparing 120 real postings with their labels. See accuracy/.
+describe('mistakes the accuracy check found', () => {
+  const read = (line: string) => {
+    const got = extractJobSkills(`Requirements\n- ${line}\n- Figma\n- Excel`).filter((s) => s.slug !== 'figma' && s.slug !== 'excel'), by = new Map<number, string[]>()
+    for (const s of got) if (s.grp !== null) by.set(s.grp, [...(by.get(s.grp) ?? []), s.slug].sort())
+    return { must: got.filter((s) => s.required).map((s) => s.slug).sort(), nice: got.filter((s) => !s.required).map((s) => s.slug).sort(), any: [...by.values()] }
+  }
+  test.each<[string, string[], string[], string[][]]>([
+    ['SQL, and one of Java or Go', ['go', 'java', 'sql'], [], [['go', 'java']]],
+    ['Strong SQL, Python or R, statistical modelling', ['python', 'r', 'sql', 'statistics'], [], [['python', 'r']]],
+    ['Python and a cloud platform (AWS, Azure, GCP)', ['aws', 'azure', 'gcp', 'python'], [], [['aws', 'azure', 'gcp']]],
+    ['HTML/CSS and Git', ['css', 'git', 'html'], [], []],
+    ['Cloud platforms (AWS preferred, GCP acceptable)', ['aws', 'gcp'], [], [['aws', 'gcp']]],
+    ['AWS experience required (Azure is a plus)', ['aws'], ['azure'], []],
+    ['Docker (preferred)', [], ['docker'], []],
+    ['Ideally some Tableau', [], ['tableau'], []],
+    ['A language such as Go (Preferred), Java, or Rust', ['go', 'java', 'rust'], [], [['go', 'java', 'rust']]],
+    ['PySpark and RESTful services', ['rest', 'spark'], [], []],
+    ['Build pipelines in Azure DevOps', ['cicd'], [], []],
+    ['Kernel, networking and OS fundamentals', ['networking', 'os'], [], []],
+    ['Micro-service based architectures', ['microservices'], [], []],
+    ['Knowledge of ranking algorithms', [], [], []],
+    ['Managing iOS, Android and Windows devices', [], [], []],
+    ["Bachelor's degree in Statistics or Machine Learning", [], [], []],
+  ])('%s', (line, must, nice, any) => {
+    const got = read(line)
+    expect(got.must).toEqual(must)
+    expect(got.nice).toEqual(nice)
+    expect(got.any).toEqual(any)
+  })
+  test('"About you" is a requirements list; the company\'s own pitch isn\'t', () => {
+    expect(slugs('About Acme\nWe love Kafka.\nAbout you\n- Java\n- SQL\nWhy Acme\nWe use Rust.')).toEqual(['java', 'sql'])
+    expect(extractYears('About you\n- 4+ years running production systems')).toEqual({ min: 4, max: null })
+  })
+  test('years', () => {
+    expect(extractYears('Requirements\n- 4 or more years of Java')?.min).toBe(4)
+    expect(extractYears('Requirements\n- 7.5+ years of experience')?.min).toBe(7)
+    expect(extractYears('Requirements\n- Java', 'Reliability Engineer (1 to 3 Years)')).toEqual({ min: 1, max: 3 })
+  })
+  test('odd input stays fast', () => {
+    const start = performance.now()
+    extractJobSkills(`Requirements\n${'Go, Python/ (C++ or '.repeat(3000)}`); extractJobSkills('('.repeat(60_000)); extractJobSkills(`windows ${'a '.repeat(30_000)}android iOS`)
+    expect(performance.now() - start).toBeLessThan(3000)
+  })
+})

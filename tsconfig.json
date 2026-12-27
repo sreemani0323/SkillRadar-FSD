@@ -5,5 +5,5 @@
     "strict": true, "noUncheckedIndexedAccess": true, "noUnusedLocals": true, "noUnusedParameters": true,
     "skipLibCheck": true, "noEmit": true, "types": ["node", "vite/client"]
   },
-  "include": ["shared", "server", "scripts", "tests", "web/src", "*.ts"]
+  "include": ["shared", "server", "scripts", "accuracy", "tests", "web/src", "*.ts"]
 }
