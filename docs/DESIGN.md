@@ -43,7 +43,7 @@ There is one implementation, in `shared/match.ts`. The browser ranks with it and
 
 **The look** is an OMR answer sheet, which every Indian student has filled in: white paper, green print, blue pen. A filled bubble always means "you have this". Highlighter yellow has one meaning, the skill to learn next. The theme is light only.
 
-**Honest wording.** A match covers skills, not experience, so a well-matched job that asks for more than two years says so instead of "strong fit". Postings older than 90 days say "may be filled"; 410 of 1,114 were.
+**Honest wording.** A match covers skills, not experience, so a well-matched job that asks for more than two years says so instead of "strong fit". Postings older than 90 days (419 of 1,139) are marked "May be filled", rank below every recent strong fit, can be hidden in one tap, and never trigger an alert. They stay listed because the company still lists them.
 
 **What was removed, and why.** News (nobody comes here for it), demand by month (its own caption admitted the data was skewed), "34 times as often as chance" pairs (true, and useless to a student), and a separate alert form (a second copy of the job filters). "Check any job" took their place, because students find most jobs elsewhere.
 

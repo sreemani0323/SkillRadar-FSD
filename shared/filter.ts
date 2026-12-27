@@ -28,6 +28,10 @@ export const EARLY_LABEL = 'Up to 2 years, or not stated'
 /** Whether someone starting out could apply. A senior title counts even when no years are given. */
 export const inReach = (j: Pick<CatalogJob, 'level' | 'minYears'>) => EARLY.includes(j.level) && (j.minYears ?? 0) <= 2
 
+/** Boards leave old postings up, and applying to one that was filled long ago is a wasted evening. */
+export const OLD_DAYS = 90
+export const isOld = (j: Pick<CatalogJob, 'postedAt'>) => Date.parse(j.postedAt) < Date.now() - OLD_DAYS * 86_400_000
+
 const words = (s: string) => s.toLowerCase().split(/[^\p{L}\p{N}+#.]+/u).filter(Boolean)
 
 /**

@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
-import { inReach, unpack, type CatalogJob } from '../../shared/filter'
+import { inReach, isOld, unpack, type CatalogJob } from '../../shared/filter'
 import { isStrong, MIN_UNITS, oneSkillAway, score, units, type Unit } from '../../shared/match'
 import { api } from './api'
 
@@ -36,9 +36,10 @@ export const fitOf = (job: OpenJob, known: ReadonlySet<string>): Fit => {
 }
 /**
  * Best fit first. Fits within a tenth of each other are as good as equal, so the newer posting leads. Asking for
- * more experience than a beginner has costs about as much as missing a third of the skills.
+ * more experience than a beginner has costs about as much as missing a third of the skills. Having been up for months
+ * costs more: just enough to put every recent strong fit a beginner can apply to above every old one.
  */
-const rank = (f: Fit) => f.score === null ? -9 : Math.round((f.score - (inReach(f.job) ? 0 : 0.35)) * 10)
+const rank = (f: Fit) => f.score === null ? -9 : Math.round((f.score - (inReach(f.job) ? 0 : 0.35) - (isOld(f.job) ? 0.45 : 0)) * 10)
 export const byFit = (a: Fit, b: Fit) => rank(b) - rank(a) || b.job.postedAt.localeCompare(a.job.postedAt)
 
 const LAST = 'lastVisit'

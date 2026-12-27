@@ -3,7 +3,7 @@ import type { Db, Queryable } from '../db'
 import { classifyFamily, classifyLevel, extractJobSkills, extractYears, isVagueTitle, parseLocation } from '../../shared/extract'
 import { closure } from '../../shared/taxonomy'
 import { BOARDS, fetchBoard, fetchJson, newLane, type Board, type RawJob } from './sources'
-import { matcher, type JobFilters } from '../../shared/filter'
+import { isOld, matcher, type JobFilters } from '../../shared/filter'
 import { openJobs } from '../jobs'
 
 /** Bump when extraction rules change, so unchanged postings are read again. */
@@ -82,7 +82,8 @@ export async function runAlerts(db: Db): Promise<number> {
   const { rows: alerts } = await db.query<{ id: number; oldest: string }>('select id, (min(checked_at) over ())::text as oldest from alerts where active')
   if (!alerts.length) return 0
   // Read once and shared by every alert. Each then narrows it to what it hasn't seen.
-  const recent = await openJobs(db, alerts[0]!.oldest)
+  // A newly added company brings months-old postings with it, and those aren't news.
+  const recent = (await openJobs(db, alerts[0]!.oldest)).filter((j) => !isOld(j))
   let sent = 0
   for (const { id } of alerts) {
     // The row lock plus the moved watermark means overlapping runs can't notify twice.
