@@ -7,7 +7,7 @@ import { matcher, type JobFilters } from '../../shared/filter'
 import { openJobs } from '../jobs'
 
 /** Bump when extraction rules change, so unchanged postings are read again. */
-const EXTRACTOR_VERSION = 4
+const EXTRACTOR_VERSION = 5
 
 export interface SourceResult { company: string; ok: boolean; fetched: number; kept: number; added: number; updated: number; closed: number; error?: string }
 
@@ -19,7 +19,7 @@ export function normalise(raw: RawJob, company: string) {
   const skills = extractJobSkills(raw.text, company, raw.title)
   // "Engineer" alone also means brakes and chip layout, so a vague title needs proof in the text.
   if (skills.length < (isVagueTitle(raw.title) ? 3 : 1)) return null
-  const years = extractYears(raw.text)
+  const years = extractYears(raw.text, raw.title)
   const remote = raw.remote || place.remote
   return {
     external_id: raw.externalId, title: raw.title, family, level: classifyLevel(raw.title, years?.min ?? null, raw.entry),

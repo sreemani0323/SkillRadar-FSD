@@ -1,0 +1,123 @@
+# What 120 real postings ask for, read by Claude and not yet checked by a person.
+# half | board:job | title | must-haves | nice-to-haves | unclear, not scored | minimum years | level
+# [a/b] means any one of them will do.
+tune | showpad:8273477 | Staff Engineer | angular typescript aws postgresql | terraform nodejs python kotlin php graphql kafka observability etl | oop | - | senior
+tune | hitachisolutions:744000165231285 | Power BI Developer | powerbi sql datamodeling etl azure | databricks | excel | 2 | junior
+tune | eurofins:744000140678191 | Senior Software Engineer (.Net core fullstack with Angular) | dotnet angular azure rest sql csharp javascript html css appsec | oop | unittesting | 5 | senior
+tune | renesas:744000152587831 | Principal Engineer. Virtual Prototype Modeling | c cpp dsa oop linux |  | os | 15 | senior
+tune | hevodata:9e340ef4-8bb3-4e01-b854-62f4d3f5cae3 | Head of Premier Technical Support | [aws/gcp/azure] | rest iam networking etl dbt snowflake databricks |  | 12 | senior
+tune | eurofins:744000158023170 | Sr. QA Test Engineer | [java/csharp] unittesting git agile selenium sql rest postman |  | python | 6 | senior
+tune | bosch:744000163804138 | SDS S/4 HANA ABAP Developer CC3 Mar'26 | oop |  |  | 5 | mid
+tune | bolna:5224acad-a878-41ae-88da-b2be6678b3d0 | Data Scientist | statistics deeplearning python pytorch | rag llm | ml agents | - | -
+tune | phonepe:1000000000004298 | Head of Engineering - Backend | distributed |  |  | 14 | senior
+tune | sutherland:744000168472459 | Engineer - Data & Analytics | sql python spark [azure/databricks] datamodeling powerbi cicd git | unittesting etl |  | 4 | mid
+tune | mongodb:8415246 | Senior Software Engineer | [go/java/csharp] distributed [aws/azure/gcp] |  | mongodb | 6 | senior
+tune | bosch:744000166828888 | Software Architect – Cockpit Domain (Aurix / Classic AUTOSAR / Safety & Security) | c git jenkins | cicd | oop concurrency | 10 | senior
+tune | zscaler:5043560007 | Principal Software Development Engineer - Rust | rust distributed linux networking docker cicd | concurrency [c/cpp/go] grpc | observability ml | 14 | senior
+tune | anaplan:8893771002 | Engineer II (Infrastructure Engineer) 3+ YEARS | linux terraform ansible prometheus | python |  | 3 | mid
+tune | purestorage:8207176 | Member of Technical Staff, Kernel | linux c cpp python networking unittesting |  |  | 3 | mid
+tune | safesecurity:d15de9fc-f1f9-4123-9149-d39398bd7988 | Software Development Engineer II – Sensors / Systems & Security Engineering | [cpp/go/python] linux os networking concurrency | docker kubernetes systemdesign | appsec distributed | 3 | mid
+tune | okta:8443723 | Senior Software Engineer - Authentication | java spring aws oop distributed concurrency rest cicd agile | appsec iam |  | 5 | senior
+tune | endava:744000162657429 | Business Analyst - Technical | rest microservices sql agile | java spring react cicd git jenkins docker |  | 5 | mid
+tune | mongodb:8445058 | Technical Services Engineer | sql linux | [python/bash] [docker/kubernetes] | mongodb networking distributed datamodeling etl os | 5 | mid
+tune | twilio:8486142 | Technical Support Engineer 2 | excel sql rest |  |  | - | ?
+tune | purestorage:8239156 | Cloud Native Escalation Engineer | [aws/gcp/azure] kubernetes docker [ansible/terraform] go |  |  | 10 | senior
+tune | anaplan:8893770002 | Engineer II - Network Engineer (3+ years) | networking prometheus terraform git ansible | [python/bash] cicd | aws gcp azure linux | 3 | mid
+tune | glean:4747460005 | Solutions Engineer (EMEA Shift) | [gcp/aws/azure] iam |  | llm networking | 4 | mid
+tune | experian:744000161072217 | Senior Software Development Engineer in Test | [playwright/selenium] unittesting [csharp/java/javascript/python/ruby] agents sql llm | cicd agile | azure | 5 | senior
+tune | phonepe:1000000000007130 | Software Engineer (3 to 5 Years) - SRE Tools | [go/rust/c/python] os networking dsa | [aws/azure/gcp] |  | 3 | mid
+tune | hevodata:c396cf1e-6a73-475d-b84b-aa90f916c8a2 | SDE-  IV  / Lead Engineer | oop concurrency [java/python] dsa distributed |  | networking etl | 5 | senior
+tune | lyzr:2fc6c74b-4992-4ab9-8225-5c43f44952dd | DevOps Engineer | aws azure terraform [python/bash] cicd | kubernetes ansible gcp iam | jenkins networking observability | 3 | mid
+tune | hackerrank:7693789 | Senior Backend Engineer | [python/ruby/go/java/nodejs] distributed [postgresql/mysql] datamodeling redis [kafka/rabbitmq] [docker/kubernetes] cicd terraform llm agents rag | microservices [aws/gcp/azure] | ml observability systemdesign | 3 | senior
+tune | sigmoid:8936113002 | DataOps Engineer II | [bash/python] linux jenkins | [gcp/aws] hadoop hive spark kafka [docker/kubernetes] cicd | etl agile | 2 | junior
+tune | endava:744000166872279 | Applications Management-Senior DevOps Engineer | azure aws cicd git terraform docker kubernetes helm prometheus sql postgresql mysql bash python linux | jenkins dotnet microservices networking agile appsec | observability iam | 5 | senior
+tune | continental:744000048934665 | L3 Network Engineer (Access Services) (m/f/d) | networking | ansible terraform | agile | 2 | junior
+tune | glean:4006731005 | Software Engineer, Backend | distributed [go/python/java/cpp] | [gcp/aws/azure] |  | 6 | senior
+tune | arista:744000101547755 | Software Engineer (Routing Protocols) | [c/cpp] linux networking | python unittesting | distributed | 2 | junior
+tune | safesecurity:6c2f5678-38a5-40ac-a0d7-f5274a1fd620 | Software Development Engineer I | [go/python/nodejs] rest microservices distributed concurrency [aws/gcp/azure] docker kubernetes sql systemdesign llm |  |  | 1 | fresher
+tune | atlan:dbb8cec5-f9b8-46af-bbbe-9638c5646638 | AI Native Builder - Frontend | [react/vue] typescript [agents/llm] | webpack | observability | - | -
+tune | aiprise:3763c791-a387-4078-9ca4-00cbfbf9b1a6 | Software Engineer I (Bangalore, India) | [python/go/java/nodejs] [rest/microservices/distributed] [postgresql/mysql] datamodeling git cicd docker | [kafka/rabbitmq] [mongodb/dynamodb] elasticsearch react typescript kubernetes terraform etl observability | aws ml agents dsa systemdesign | 0 | fresher
+tune | nielseniq:744000164863204 | Software Engineer (Core Python, PLSQL) | python sql bash linux agents unittesting dsa | agile |  | 1 | fresher
+tune | gitlab:8940982002 | Enterprise Applications Developer, Enterprise AI | sql datamodeling rest | cicd snowflake | agents | - | -
+tune | sutherland:744000166034150 | AWS Cloud & AMI Lifecycle Engineer | terraform ansible jenkins cicd aws linux git |  | iam observability distributed | 2 | junior
+tune | blend360:744000081031745 | Data Engineer | hadoop hive spark postgresql python sql etl | airflow cicd | distributed agile statistics | - | -
+tune | zscaler:5271559007 | Production Engineer (SRE/Dev - Python) | python networking linux | prometheus observability [aws/azure/gcp] [ansible/terraform] | ml distributed go c cpp | 2 | junior
+tune | enterpret:7580532003 | Applied AI Research Engineer | python llm | agents | rag unittesting systemdesign | - | -
+tune | qad:744000155962366 | Software / Full Stack Engineer | dsa oop html css javascript [java/javascript/nodejs/python] rest microservices sql git | agents agile | datamodeling | 2 | junior
+tune | extremenetworks:fbcbd7c0-a650-48b3-9fa2-f95146f73d9b | QA SW ENGINEER 10547- Layer2/Layer3 Protocol Testing | networking os microservices linux |  |  | 2 | junior
+tune | highlevel:01aa8ff3-d250-40a1-89e2-5341f66f1a36 | Product Solution Engineer | rest sql postman |  | agents | 2 | junior
+tune | point72:8244769002 | IT Operations Engineer, Application Support | [dotnet/java/csharp] sql | [python/bash] | agile | - | -
+tune | rubrik:8161018 | Database Reliability Engineer | [postgresql/mysql] bigquery linux [python/go] terraform | prometheus kafka | concurrency kubernetes docker etl distributed observability | 4 | mid
+tune | mindtickle:d62b36db-b088-48c7-a606-4ed458e30208 | Security and Automation Engineer | python gcp | iam terraform git cicd | llm bash agents | 1 | fresher
+tune | glance:7528898 | Applied Scientist II - Recommendation | ml deeplearning nlp python spark hadoop [aws/azure/gcp] statistics [r/numpy/pytorch/tensorflow] | llm agents | distributed | 2 | junior
+tune | sigmoid:8936067002 | DataOps Engineer I | [bash/python] linux jenkins | [gcp/aws] hadoop hive spark kafka [docker/kubernetes] cicd | etl agile | 2 | junior
+tune | glean:4536272005 | Software Engineer - Support Tools | cicd java python rest iam | llm sql kubernetes linux terraform [gcp/aws/azure] | networking git agents | 2 | junior
+tune | cloudflare:8418607 | Network Engineer | networking [python/go/typescript] | ansible observability |  | - | -
+tune | aiprise:ade1484a-8158-4a7f-8991-69ce294ca11d | Software Engineer II, Frontend (Bangalore, India) | javascript typescript react html css dsa | [flutter/reactnative] [python/nodejs] | agents systemdesign | 2 | junior
+tune | imc:4988566101 | Site Reliablity Engineer | linux kubernetes docker networking python bash | prometheus |  | - | -
+tune | 66degrees:6281631004 | Salesforce Business Analyst |  | [tableau/looker/powerbi] | excel datamodeling | 4 | mid
+tune | experian:744000162232089 | Security Vulnerability Analyst | appsec [aws/azure/gcp] |  | os | 2 | junior
+tune | wayground:bceb284f-56bd-48a1-9c46-dec05d28dc18 | Software Engineer, Intern | dsa [llm/agents] | rag distributed |  | - | intern
+tune | arista:744000154647541 | Network System Test Engineer (Manual/Solution) | networking |  | linux unittesting agile | - | -
+tune | aqr:8432928 | Engineering - Quant Research Development - PI Analytics- Analyst | java microservices distributed [elasticsearch/redis/rabbitmq/postgresql/sql] unittesting | python observability |  | 1 | fresher
+tune | bolna:f7cc2d1d-5fae-494e-9c5f-06404f82f43b | Product Engineer, Backend | python fastapi sql unittesting git | docker cicd postgresql rest |  | 2 | junior
+held | phonepe:1000000000008588 | Site Reliability Engineer (1 to 3 Years) - Pune | linux networking mysql | [python/go] | kubernetes docker | 1 | fresher
+held | bosch:744000162447298 | Sr. Product Owner – DevOps and Software Delivery | agile azure kubernetes docker cicd terraform helm microservices rest observability prometheus mongodb |  | git | 14 | senior
+held | anaplan:8474339002 | Engineer IV , QA | python ml pytest cicd | rest unittesting [aws/gcp/azure] docker kubernetes | statistics | 8 | senior
+held | nielseniq:744000164329170 | Lead Data Scientist | statistics ml [gcp/azure] python spark sql databricks agents git agile |  |  | 6 | senior
+held | extremenetworks:4458281f-9c51-4ea2-9f54-09ccd883b4f9 | QA SW ENGINEER 10534- Network Protocol Testing- Python Automation | os networking linux selenium unittesting postman python | go bash | iam | 2 | junior
+held | okta:8110864 | Staff Network Engineer | aws networking distributed [terraform/ansible] observability prometheus [python/go] |  | iam | 8 | senior
+held | nagarro:744000168856739 | Senior Staff Engineer (DBA SQL) | sql linux bash |  |  | 7 | senior
+held | okta:8358353 | Senior Software Engineer - Full Stack Developer | oop [java/go] javascript [react/angular] rest grpc | concurrency unittesting iam [aws/gcp] | sql distributed | 5 | senior
+held | point72:8488736002 | Systems Engineer, Mobility, Endpoint Engineering | iam |  | agile | 7 | senior
+held | showpad:8245399 | Junior Web Developer | nextjs react javascript html css tailwind git | typescript accessibility |  | 2 | junior
+held | blend360:744000160125859 | Lead Data Engineer - GCP | gcp python sql etl [bigquery/airflow] datamodeling git cicd | spark terraform iam agile | distributed | 6 | senior
+held | alphasense:8857588002 | Business Analyst II | excel | [sql/python/r] [tableau/powerbi/looker] agile |  | 3 | mid
+held | commvault:5484909008 | Principal Engineer- Backend | [go/python/java/rust] distributed |  | systemdesign observability | 8 | senior
+held | point72:8568266002 | Software Engineer, Risk Technology | python dsa |  | statistics agile | 5 | mid
+held | highlevel:c7c0b062-2043-4054-808d-40bd267ee757 | Sr Product Analyst - Trust & Safety | sql snowflake [python/r] [looker/tableau] |  | statistics | 4 | senior
+held | eurofins:744000164276889 | Senior Software Engineer | sql dotnet angular csharp typescript html css rest appsec | oop azure | iam datamodeling | 2 | senior
+held | towerresearch:8036383 | Platform as a Service Engineer | kubernetes [python/rust/go/cpp] linux observability distributed kafka networking |  |  | 3 | mid
+held | sumologic:8484691 | Technical Support Engineer | siem [python/bash] [aws/azure/gcp] | rest cicd | networking observability | 3 | mid
+held | zscaler:5267221007 | Sr. Software Development Engineer - Java/ Agentic AI/ Big Data | java spring redis llm agents distributed [azure/gcp/aws] | langchain observability | bigquery etl | 3 | senior
+held | gitlab:8988161002 | Staff Software Engineer, AI Engineering: Agent Foundations | agents llm distributed | python [go/ruby/javascript] grpc graphql rest observability langchain | git unittesting | - | senior
+held | cloudflare:8066589 | Senior Systems Engineer | distributed [go/rust/c/cpp] observability [rest/grpc] | postgresql kubernetes | sql networking concurrency | 8 | senior
+held | purestorage:8226163 | Member of Technical Staff - FlashArray | [c/cpp/python/go/java] [distributed/linux] | aws | docker os agile | - | -
+held | qad:744000145650149 | Cloud Engineer - IaC | linux cicd terraform jenkins ansible [bash/python] [aws/azure/gcp] kubernetes docker kafka spark networking cassandra | git | sql microservices | 3 | mid
+held | stripe:7923653 | Data Science Manager, Risk | sql [python/r] statistics |  |  | 10 | senior
+held | hevodata:ac91f4b5-76a8-45a3-bed2-41859dc64d17 | Solutions Engineer | etl sql [snowflake/bigquery/redshift] [airflow/dbt] | postgresql kafka mysql | aws gcp azure | 2 | junior
+held | mongodb:8243327 | Senior Staff Engineer, Atlas Agent Engine | distributed concurrency python go java | kubernetes docker | mongodb ml llm | 15 | senior
+held | highlevel:92002249-671d-4d08-96b0-e87c1d6082cb | Software Development Engineer II - CRM | [nodejs/go] [kafka/rabbitmq] distributed redis sql vue | typescript tailwind mongodb elasticsearch gcp cicd docker kubernetes | agents unittesting webpack datamodeling | 2 | junior
+held | qad:744000152075319 | Principal Staff Software Engineer | [react/angular/vue] distributed [rest/graphql] [java/nodejs/python/go] [kafka/rabbitmq] [aws/gcp/azure] dsa systemdesign cicd microservices iam | agents | sql appsec oop agile | 14 | senior
+held | samsara:7266287 | Staff Software Engineer - Platform and Infrastructure | distributed [aws/gcp/azure] | javascript | dsa ml graphql | 12 | senior
+held | databricks:8998855002 | Workday Integration Developer | javascript sql rest | cicd unittesting git | databricks | 4 | mid
+held | hitachisolutions:744000151371650 | SRE | azure kubernetes databricks networking terraform helm cicd git docker observability prometheus [bash/python/go] linux iam | spark agile mlops unittesting rest jenkins | siem elasticsearch appsec | - | -
+held | continental:744000152599925 | Salesforce DevOps Engineer | cicd git [bash/python] unittesting agile |  | iam ml | - | -
+held | lyzr:e0a202b1-4845-4bcc-8738-b9123fdd7641 | Core Platform Engineer – Platform – India | python fastapi mongodb docker distributed systemdesign aws | azure agents rag llm vectordb observability | sql iam | - | -
+held | lyzr:87c397f4-a93b-4447-818e-a8fecf4d6229 | Core Engineer | python fastapi mongodb docker distributed systemdesign aws cicd | azure agents rag llm vectordb observability [go/rust] | sql iam | 1 | fresher
+held | cloudsek:6251277004 | Security Researcher - Intern | networking [python/go/rust/java/ruby] bash appsec |  | siem | - | intern
+held | experian:744000161059610 | BI Developer (Oracle Apex) | sql bash rest datamodeling llm | unittesting | linux etl | - | -
+held | nielseniq:744000166297570 | Learning Analytics & Adoption Consultant | [powerbi/tableau] | sql | excel | 2 | junior
+held | uptimeai:0fedf5a5-4d2c-4fc1-912c-8f350434bfd8 | GenAI Engineer | llm python [huggingface/pytorch/langchain] distributed vectordb rag cicd git | mlops tensorflow | nlp ml deeplearning | 1 | fresher
+held | smallest:f0879803-4119-4278-bcfc-4f0b25df943b | Software Engineer - Systems and Reliablity | os networking concurrency distributed | python typescript go kubernetes aws redis mongodb postgresql rabbitmq cicd terraform unittesting | sql observability dsa | - | -
+held | enterpret:7847134003 | [Backend, Onsite] Software Engineering Intern |  | aws | distributed nlp systemdesign ml | - | intern
+held | databricks:8878948002 | AI Engineer, AI FDE | rag agents llm [huggingface/langchain] ml [pandas/sklearn/pytorch] [aws/azure/gcp] | spark mlops | statistics databricks | - | -
+held | zeta:4348c6d2-1d2e-487e-ba16-ea48881de935 | Site Reliability Engineer- II | cicd kubernetes [terraform/ansible] observability [python/go/ruby] networking os [aws/gcp/azure] distributed microservices |  | appsec docker | 2 | junior
+held | gitlab:8916232002 | Software Engineer, Delivery : Release | [ruby/go] cicd observability |  | rails docker kubernetes | - | -
+held | rubrik:8349847 | Software Engineer | go iam os networking concurrency linux bash | distributed csharp dotnet redis | appsec unittesting | - | -
+held | aiprise:02112df8-70fa-4133-a860-151b5f585ed9 | Software Engineer II (Bangalore, India) | [python/go/java/nodejs] [rest/microservices/distributed] [postgresql/mysql] datamodeling [aws/gcp/azure] git cicd docker | [kafka/rabbitmq] [mongodb/dynamodb/elasticsearch] react typescript ml [kubernetes/terraform] observability | agents etl iam dsa systemdesign sql | 2 | junior
+held | cloudsek:6115382004 | Security Consultant Intern | appsec |  | siem | - | intern
+held | towerresearch:8312239 | Reliability Engineer II | java python linux bash mysql postgresql mongodb elasticsearch sql |  |  | 2 | junior
+held | enterpret:7723230003 | Machine Learning Intern | python llm ml | agents | rag unittesting | - | intern
+held | sarvam:dc047f4f-97be-4bb3-a9f1-cebbfc4de3e6 | Embedded Data Scientist | python pandas numpy ml llm | datamodeling | vectordb rag nlp etl cv | 2 | junior
+held | cloudflare:8037628 | Response Engineer (Application & Network Security) | networking bash linux | python graphql prometheus | appsec siem observability ml rest | 2 | junior
+held | nium:4d1f00af-5e5b-4dee-a178-fbd41f42cc01 | Data Engineer II | sql datamodeling python aws redshift airflow dbt | mysql kafka cicd | etl ml observability | 2 | junior
+held | sigmoid:8951153002 | Data Scientist | ml [python/r/java] statistics numpy pandas sklearn spark linux aws |  | distributed etl | 1 | fresher
+held | cloudsek:5997804004 | Technical Security Consultant |  |  | appsec siem | 1 | fresher
+held | sutherland:744000167089189 | IBM DataStage Support Engineer | etl linux bash sql |  | agile ml | - | -
+held | hitachisolutions:744000152074039 | AI Software Engineer | [nodejs/typescript/python] llm rag rest unittesting azure |  | agents iam ml | - | -
+held | hackerrank:8273522 | Deep Learning Research Engineer | deeplearning ml statistics pytorch distributed | agents llm |  | 2 | junior
+held | towerresearch:7102180 | Quantitative Developer | [c/cpp] python linux |  |  | 2 | junior
+held | sarvam:98a3eeee-68b8-4555-bdc6-3dd683980343 | Software Development Engineer 3, Data Infrastructure | [kafka/rabbitmq] [go/python] aws kubernetes terraform | dbt airflow helm | bigquery redshift spark sql observability llm distributed etl iam | 2 | ?
+held | continental:744000047118282 | L3 Network Engineer (m/f/d) | networking | [ansible/terraform] agile | cicd iam | 2 | junior
+held | databricks:8878949002 | Evergreen - AI Engineer, AI FDE | rag agents llm [huggingface/langchain] ml [pandas/sklearn/pytorch] [aws/azure/gcp] | spark | mlops statistics databricks | - | -

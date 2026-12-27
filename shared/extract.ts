@@ -1,5 +1,4 @@
-import { MIN_UNITS } from './match'
-import { SKILLS, type Family, type Level } from './taxonomy'
+import { SKILLS, type Family, type Level, type Skill } from './taxonomy'
 
 /** A skill found in a posting. Rows sharing a `grp` are alternatives: "Java, Python or Go". */
 export interface JobSkill { slug: string; required: boolean; grp: number | null }
@@ -38,10 +37,16 @@ export function parseSkillList(text: string): { slugs: string[]; unknown: string
 }
 
 type Section = 'body' | 'duties' | 'required' | 'preferred' | 'ignore'
-const PREFERRED = /nice[- ]to[- ]have|good[- ]to[- ]have|great[- ]to[- ]have|preferred|bonus|brownie|(?:is|are|be|would be) (?:a |an )?(?:big |huge |strong |added |definite )?(?:plus|advantage)|\bplus(?:es)?\s*[:.)]?$/i
-const IGNORE = /^(?:about (?!the (?:role|job|position|team))|who we are|our (?:story|mission|culture|values|benefits)|benefits|perks|what we offer|why (?:join|work|you)|equal (?:opportunity|employment)|compensation|life at|diversity|privacy|disclaimer)/i
+const PREFERRED = /^\W*ideally\b|\bnot (?:required|mandatory)\b|nice[- ]to[- ]have|good[- ]to[- ]have|great[- ]to[- ]have|preferred|bonus|brownie|(?:is|are|be|would be) (?:a |an )?(?:big |huge |strong |added |definite )?(?:plus|advantage)|\bplus(?:es)?\s*[:.)]?$/i
+// "About you" heads the requirements, so only the company's own "About" sections are skipped.
+const IGNORE = /^(?:about (?!you\b|(?:the|this) (?:role|job|position|team|opportunity)|.*\brole\b)|who (?:we are|are we)|our (?:story|mission|culture|values|benefits)|benefits|perks|what we offer|what you(?:['’]ll| will| can)? (?:get|expect from us)|why\b|join us|inclusion|our commitment|how we (?:work|hire)|(?:the )?interview|equal (?:opportunity|employment)|compensation|life at|diversity|privacy|disclaimer)/i
 const REQUIRED = /requirement|qualification|must[- ]have|what (?:you|we)(?:['’]ll| will)? (?:need|bring|look|are looking|expect)|what we(?:['’]re| are) looking|who you are|you have|you should|skills|about you|experience/i
-const DUTIES = /responsibilit|what you|the role|the job|your role|role overview|day[- ]to[- ]day/i
+/** An aside about one item, "cloud (AWS preferred)", leaves the rest of the line required. A closing "(preferred)" doesn't. */
+const ASIDE = /\([^()]*\b(?:preferred|preferably|plus|bonus)\b[^()]*\)(?!\W*$)|\([^()]*\w[^()]*\b(?:preferred|a plus|a bonus)\b[^()]*\)/gi
+const DEGREE = /\b(?:bachelor|master|degree|ph\.? ?d|m\.? ?s\.?c?|b\.? ?tech|m\.? ?tech)\b/i
+/** Hiring notices that mention technology without asking for it. */
+const NOTICE = /automated (?:employment|decision)|equal opportunity|local law|recruit(?:ment|ing) (?:and hiring )?process/i
+const DUTIES = /responsibilit|what you|the role|the job|your role|role overview|day[- ]to[- ]day|^(?:technical environment|(?:our |the )?tech(?:nology)? stack)/i
 const isHeading = (line: string) => line.length <= 70 && !/^[-•*]/.test(line) && !/[.,;]$/.test(line) && line.split(/\s+/).length <= 10
 
 // Some boards strip line breaks, leaving "…using C#.Good to have:Angular". Unsplit, a whole paragraph reads as one
@@ -66,7 +71,56 @@ export function sections(text: string): { line: string; section: Section }[] {
   return out
 }
 
-const ALTERNATIVES = /\bor\b|\bone of\b|\bany of\b|\bsuch as\b|\be\.g\b|\blike\b|\beither\b|\bsimilar\b|\bequivalent\b/i
+const CHOICE_BEFORE = /(?:\bsuch as|\blike|\be\.?g\.?,?|\bfor example|\bone (?:or more )?of|\bany of|\beither|\bat least (?:one|two))[^.;]{0,45}$/i
+const CHOICE_AFTER = /^[\s,)]*(?:(?:or|and)\s+)?(?:any\b|(?:any\s+)?(?:similar|equivalent|other|another|comparable|etc)\b)/i
+/** Whether two mentions belong to one list: only separators between them, or short items we don't track. */
+function sameList(between: string): boolean {
+  const gap = between.replace(/\(preferred\)/i, '')
+  if (gap.length > 60 || /[()]/.test(gap)) return false // brackets open or close a list of their own
+  const parts = gap.split(/,|\/|&|\bor\b|\band\b/i).map((p) => p.trim())
+  // The last part leads into the next skill, so words there ("experience with") start something new.
+  return parts.length > 1 && !parts.at(-1) && parts.every((p) => p.split(/\s+/).length <= 2)
+}
+const VENDORS = new Set(['aws', 'azure', 'gcp'])
+/** What a skill can be swapped for. .NET sits with the languages: "Java, .NET or Python". */
+const kind = (k: Skill) => k.slug === 'dotnet' ? 'language' : k.category
+interface Hit { skill: Skill; start: number; end: number }
+
+/**
+ * Which skills in a sentence stand in for each other. Only skills in the same list can: in "SQL, and one of Java
+ * or Go" the "or" says nothing about SQL.
+ */
+function choices(sentence: string, hits: Hit[]): Skill[][] {
+  const runs: Hit[][] = []
+  for (const hit of hits.toSorted((a, b) => a.start - b.start)) {
+    const run = runs.at(-1), last = run?.at(-1)
+    if (last && hit.start >= last.end && sameList(sentence.slice(last.end, hit.start))) run!.push(hit)
+    else runs.push([hit])
+  }
+  const out: Skill[][] = []
+  for (let run of runs) {
+    // "SQL, Python or R" is SQL, and then a choice of language.
+    if (run[0]!.skill.slug === 'sql' && run.length > 2 && !/\bor\b|\//i.test(sentence.slice(run[0]!.end, run[1]!.start))) run = run.slice(1)
+    if (run.length < 2) continue
+    const between = (list: Hit[]) => list.slice(1).map((h, i) => sentence.slice(list[i]!.end, h.start))
+    const isOr = (g: string) => /\bor\b(?! (?:later|above|higher|newer|more|greater)\b)/i.test(g)
+    // The item after the last "or" closes the choice: "Python or R, statistics" still asks for statistics.
+    const last = between(run).findLastIndex(isOr)
+    if (last >= 0 && !CHOICE_BEFORE.test(sentence.slice(0, run[0]!.start))) run = run.slice(0, last + 2)
+    const gaps = between(run)
+    const skills = run.map((h) => h.skill)
+    if (gaps.some(isOr)) { out.push(skills); continue }
+    if (CHOICE_BEFORE.test(sentence.slice(0, run[0]!.start)) || CHOICE_AFTER.test(sentence.slice(run.at(-1)!.end))) { out.push(...Map.groupBy(skills, kind).values()); continue }
+    // "AWS/GCP" and "a cloud platform (AWS, Azure, GCP)" both mean any one of them, and so does "writing scripts
+    // (Python, Go)". "HTML/CSS" means both.
+    const bracketed = sentence[run[0]!.start - 1] === '('
+    const vendors = skills.filter((k) => VENDORS.has(k.slug))
+    if (vendors.length > 1 && (bracketed || gaps.some((g) => g.includes('/')))) out.push(vendors)
+    else if (bracketed && skills.every((k) => k.category === 'language' && k.slug !== 'sql')) out.push(skills)
+    else if (gaps.every((g) => g.trim() === '/') && skills.every((k) => k.category === skills[0]!.category && k.category !== 'frontend')) out.push(skills)
+  }
+  return out.filter((g) => new Set(g).size > 1)
+}
 
 /** How firmly a posting asks for a skill. Earlier beats later when it's mentioned more than once. */
 const TIERS = ['required', 'preferred', 'mentioned'] as const
@@ -76,12 +130,13 @@ type Tier = (typeof TIERS)[number]
  * Reads skills from a posting, separating must-haves, nice-to-haves and either/or lists.
  *
  * A posting's own requirements list is the authority. Skills that only turn up in the company pitch or the
- * duties are must-haves just when there is no such list, or it names too little to judge a match by.
+ * duties are must-haves just when there is no such list, or it names just one skill.
  * A skill in the title is always a must-have: nobody fits "C# & Angular Developer" without C# or Angular.
  */
 export function extractJobSkills(text: string, company = '', title = ''): JobSkill[] {
   const found = new Map<string, { tier: Tier; grp: number | null; titled?: true }>()
   let nextGroup = 1
+  const offered: { slugs: string[]; tier: Tier }[] = []
   const own = company.toLowerCase()
   const inTitle = findSkills(title).map((s) => SKILLS.find((k) => k.slug === s)!).filter((k) => k.name.toLowerCase() !== own)
   for (const group of Map.groupBy(inTitle, (k) => k.category).values()) {
@@ -92,39 +147,54 @@ export function extractJobSkills(text: string, company = '', title = ''): JobSki
     if (section === 'ignore') continue
     // Sentence granularity keeps an "or" in one sentence from loosening its neighbours.
     for (const sentence of line.split(/(?<=[.;])\s+(?=[A-Z])/)) {
-      const hits = MATCHERS.filter(({ skill, re }) => {
+      if (NOTICE.test(sentence)) continue
+      const spans: Hit[] = []
+      for (const { skill, re } of MATCHERS) {
         // MongoDB's own postings all say "MongoDB"; only believe it in a requirements section.
-        if (own && skill.name.toLowerCase() === own && section === 'body') return false
-        re.lastIndex = 0
-        return re.test(sentence)
-      }).map(({ skill }) => skill)
-      if (!hits.length) continue
-      const tier: Tier = section === 'preferred' || PREFERRED.test(sentence) ? 'preferred' : section === 'required' ? 'required' : 'mentioned'
-      const byCategory = Map.groupBy(hits, (k) => k.category)
-      for (const group of byCategory.values()) {
-        const grp = group.length > 1 && ALTERNATIVES.test(sentence) ? nextGroup++ : null
-        for (const { slug } of group) {
-          const prev = found.get(slug)
-          // Within a tier, a standalone mention wins over an either/or one.
-          if (prev?.titled && tier === 'required') delete prev.titled // the requirements list asks for it as well
-          if (!prev || TIERS.indexOf(tier) < TIERS.indexOf(prev.tier)) found.set(slug, { tier, grp })
-          else if (tier === prev.tier && grp === null) prev.grp = null
-        }
+        if (own && skill.name.toLowerCase() === own && section === 'body') continue
+        // "A degree in Statistics" is about the degree.
+        if ((skill.slug === 'statistics' || skill.slug === 'ml') && DEGREE.test(sentence)) continue
+        for (const m of sentence.matchAll(re)) spans.push({ skill, start: m.index, end: m.index + m[0].length })
+      }
+      if (!spans.length) continue
+      const wish = PREFERRED.test(sentence.replace(ASIDE, ''))
+      const lineTier: Tier = section === 'preferred' || wish ? 'preferred' : section === 'required' ? 'required' : 'mentioned'
+      // "AWS required (Azure is a plus)": only what's inside the brackets is optional.
+      const extras = [...sentence.matchAll(ASIDE)].filter((m) => /\b(?:plus|bonus)\b/i.test(m[0])).map((m) => [m.index, m.index + m[0].length] as const)
+      const group = new Map<Skill, number>()
+      for (const options of choices(sentence, spans)) {
+        for (const k of options) group.set(k, nextGroup)
+        offered.push({ slugs: options.map((k) => k.slug), tier: lineTier })
+        nextGroup++
+      }
+      for (const skill of new Set(spans.map((s) => s.skill))) {
+        const optional = spans.every((s) => s.skill !== skill || extras.some(([a, b]) => s.start >= a && s.end <= b))
+        const tier: Tier = optional && lineTier === 'required' ? 'preferred' : lineTier
+        const slug = skill.slug, grp = group.get(skill) ?? null, prev = found.get(slug)
+        if (prev?.titled && tier === 'required') delete prev.titled // the requirements list asks for it as well
+        // Within a tier, a standalone mention wins over an either/or one.
+        if (!prev || TIERS.indexOf(tier) < TIERS.indexOf(prev.tier)) found.set(slug, { tier, grp })
+        else if (tier === prev.tier && grp === null) prev.grp = null
       }
     }
+  }
+  // "Java or Go", and elsewhere "deep Java knowledge": Java settles the choice, so Go isn't needed any more.
+  for (const { slugs, tier } of offered) {
+    if (tier !== 'required' || !slugs.some((s) => found.get(s)!.tier === 'required' && found.get(s)!.grp === null)) continue
+    for (const s of slugs) { const f = found.get(s)!; if (f.grp !== null && f.tier === 'required') f.tier = 'preferred' }
   }
   // A group reduced to one member is no longer a choice.
   const sizes = new Map<number, number>()
   for (const f of found.values()) if (f.grp !== null) sizes.set(f.grp, (sizes.get(f.grp) ?? 0) + 1)
   for (const f of found.values()) if (f.grp !== null && sizes.get(f.grp) === 1) f.grp = null
   const listed = new Set([...found].filter(([, f]) => f.tier === 'required' && !f.titled).map(([slug, f]) => f.grp ?? slug)).size
-  return [...found].map(([slug, { tier, grp }]) => ({ slug, grp, required: tier === 'required' || (tier === 'mentioned' && listed < MIN_UNITS) }))
+  return [...found].map(([slug, { tier, grp }]) => ({ slug, grp, required: tier === 'required' || (tier === 'mentioned' && listed < 2) }))
 }
 
-const YEARS = /(\d{1,2})\s*(?:\+|plus)?\s*(?:(?:-|–|—|to)\s*(\d{1,2})\s*\+?\s*)?(?:years?|yrs?)\b/gi
+const YEARS = /(?<![\d.])(\d{1,2})(?:\.\d)?\s*(?:\+|plus|or more)?\s*(?:(?:-|–|—|to)\s*(\d{1,2})\s*\+?\s*)?(?:years?|yrs?)\b(?! with an? (?:master|ph))/gi
 
 /** Minimum and maximum years of experience asked for, or null when the posting doesn't say. */
-export function extractYears(text: string): { min: number; max: number | null } | null {
+export function extractYears(text: string, title = ''): { min: number; max: number | null } | null {
   const hits: { min: number; max: number | null; strong: boolean }[] = []
   for (const { line, section } of sections(text)) {
     if (section === 'ignore') continue
@@ -132,19 +202,21 @@ export function extractYears(text: string): { min: number; max: number | null } 
       const min = Number(m[1]); const max = m[2] ? Number(m[2]) : null
       if (min > 20 || (max !== null && max < min)) continue
       const around = line.slice(Math.max(0, m.index - 60), m.index + m[0].length + 80)
-      if (!/experience|exp\b|engineer|develop|build|work|background|hands-on|professional/i.test(around)) continue
+      if (section !== 'required' && !/experience|exp\b|engineer|develop|build|work|background|hands-on|professional/i.test(around)) continue
       if (/\b(?:for|over|past|last|founded|history|within|in) (?:the )?(?:past |last |over )?$/i.test(line.slice(Math.max(0, m.index - 14), m.index)) && !/experience/i.test(around)) continue
       hits.push({ min, max, strong: section === 'required' })
     }
   }
   const pick = hits.find((h) => h.strong) ?? hits[0]
-  return pick ? { min: pick.min, max: pick.max } : null
+  if (pick) return { min: pick.min, max: pick.max }
+  // Some postings only say it in the title: "Site Reliability Engineer (1 to 3 Years)".
+  return title ? extractYears(`Experience: ${title}`) : null
 }
 
 /** Title words decide first, because "Senior Engineer, 3+ years" is still a senior role. */
 export function classifyLevel(title: string, minYears: number | null, entry?: 'intern' | 'fresher'): Level | null {
   if (/\bintern(?:ship)?s?\b|\btrainee\b|\bapprentice/i.test(title)) return 'intern'
-  if (/\b(?:senior|sr|staff|principal|lead|manager|director|head|architect|vp|distinguished|iii|iv|sde[- ]?[34]|l[5-9])\b/i.test(title)) return 'senior'
+  if (/\b(?:senior|sr|(?<!technical )staff|principal|lead|manager|director|head|architect|vp|distinguished|iii|iv|sde[- ]?[34]|l[5-9])\b/i.test(title)) return 'senior'
   if (/\b(?:graduate|new grad|fresher|campus|entry[- ]level|university)\b/i.test(title) && (minYears ?? 0) <= 1) return 'fresher'
   if (minYears === null) {
     if (entry) return entry
