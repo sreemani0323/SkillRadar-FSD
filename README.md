@@ -14,7 +14,7 @@
 
 ![A pasted job description on the left, and which of its skills you have on the right](docs/check.png)
 
-Every number comes from real postings. They are read from the public job-board APIs of 92 company boards (Greenhouse, Lever, Ashby and SmartRecruiters). Nothing is scraped and no API keys are needed.
+Every number comes from real postings. They are read from the public job-board APIs of 97 company boards (Greenhouse, Lever, Ashby, SmartRecruiters and Eightfold). No pages are scraped and no API keys are needed.
 
 ## Run it
 

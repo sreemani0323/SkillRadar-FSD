@@ -87,7 +87,9 @@ What to know about the labels:
 - **Deduplicated**: repeat postings of one opening in the same city are stored but counted once.
 - **Alerts**: each has a watermark, moved in the same transaction that writes the notification, so overlapping runs can't notify twice.
 
-**Coverage.** These boards lean senior. Few postings are explicitly for freshers, so the app also offers "up to 3 years, or not stated". 25 of the 92 boards were added because they had early-career openings. Fresher roles go stale quickly, so that list needs a review every few months. Boards on Workable were left out because its API throttles after a few requests. Companies on Workday or their own career sites are missing.
+**Coverage.** These boards lean senior. Few postings are explicitly for freshers, so the app also offers "up to 3 years, or not stated". 30 of the 97 boards were added because they had early-career openings. Fresher roles go stale quickly, so that list needs a review every few months. Boards on Workable were left out because its API throttles after a few requests. Companies on Workday or their own career sites are missing.
+
+**Large campus recruiters.** PayPal, Ericsson and NVIDIA publish through Eightfold, whose robots.txt opens its job API to everyone. The API is not documented, so it could change. Most of their jobs are senior, so only those asking for up to 3 years, or not saying, are kept. The API refuses fast readers, so the three take turns at one request every three seconds. Microsoft and Qualcomm were tried too, but refuse after a few requests even at that pace, so they were left out. The first refusal stops that queue for the day: what was read is kept, nothing is closed, and the next run continues. Postings that were read and turned down are remembered, so later runs mostly read lists.
 
 ## Security
 

@@ -2,12 +2,12 @@ import { createHash } from 'node:crypto'
 import type { Db, Queryable } from '../db'
 import { classifyFamily, classifyLevel, extractJobSkills, extractYears, isVagueTitle, parseLocation } from '../../shared/extract'
 import { closure } from '../../shared/taxonomy'
-import { BOARDS, fetchBoard, fetchJson, type Board, type RawJob } from './sources'
+import { BOARDS, fetchBoard, fetchJson, newLane, type Board, type RawJob } from './sources'
 import { matcher, type JobFilters } from '../../shared/filter'
 import { openJobs } from '../jobs'
 
 /** Bump when extraction rules change, so unchanged postings are read again. */
-const EXTRACTOR_VERSION = 5
+const EXTRACTOR_VERSION = 6
 
 export interface SourceResult { company: string; ok: boolean; fetched: number; kept: number; added: number; updated: number; closed: number; error?: string }
 
@@ -30,6 +30,9 @@ export function normalise(raw: RawJob, company: string) {
     content_hash: `v${EXTRACTOR_VERSION}:${createHash('sha256').update(JSON.stringify(raw)).digest('hex')}`,
   }
 }
+const isEarly = (j: { level: string | null; min_years: number | null }) => j.level !== 'senior' && (j.min_years ?? 0) <= 3
+/** Boards whose postings each cost a request of their own. */
+const readsOneByOne = (b: Board) => b.ats === 'smartrecruiters' || b.ats === 'eightfold'
 type JobRow = NonNullable<ReturnType<typeof normalise>>
 
 /** Writes one company's board. Each board is its own transaction, so one bad source can't undo another. */
@@ -100,7 +103,7 @@ export async function runAlerts(db: Db): Promise<number> {
   return sent
 }
 
-export async function ingest(db: Db, { boards = BOARDS, fetcher = fetchJson, log = (_: SourceResult) => {} } = {}) {
+export async function ingest(db: Db, { boards = BOARDS, fetcher = fetchJson, log = (_: SourceResult) => {}, lane = newLane() } = {}) {
   const { rows: [run] } = await db.query<{ id: number }>('insert into ingest_runs default values returning id')
   const results: SourceResult[] = []
   const queue = [...boards]
@@ -109,9 +112,15 @@ export async function ingest(db: Db, { boards = BOARDS, fetcher = fetchJson, log
       const r: SourceResult = { company: board.name, ok: false, fetched: 0, kept: 0, added: 0, updated: 0, closed: 0 }
       try {
         const held = await db.query<{ external_id: string }>('select j.external_id from jobs j join companies c on c.id = j.company_id where c.slug = $1 and j.content_hash like $2', [board.slug, `v${EXTRACTOR_VERSION}:%`])
-        const { fetched, jobs: raw, unchanged } = await fetchBoard(board, fetcher, new Set(held.rows.map((h) => h.external_id)))
-        const rows = [...new Map(raw.map((j) => normalise(j, board.name)).filter((j) => j !== null).map((j) => [j.external_id, j])).values()]
+        const { rows: [past] } = await db.query<{ skipped: string[] }>("select array(select jsonb_array_elements_text(skipped -> $2)) as skipped from companies where slug = $1", [board.slug, `v${EXTRACTOR_VERSION}`])
+        const skipped = new Set(past?.skipped)
+        const { fetched, jobs: raw, unchanged: listed } = await fetchBoard(board, fetcher, new Set([...held.rows.map((h) => h.external_id), ...skipped]), lane)
+        const rows = [...new Map(raw.map((j) => normalise(j, board.name)).filter((j) => j !== null && (!board.early || isEarly(j))).map((j) => [j!.external_id, j!])).values()]
+        const kept = new Set(rows.map((j) => j.external_id)), unchanged = listed.filter((id) => !skipped.has(id))
+        // Remember what was read and turned down while it stays listed, so it isn't downloaded again every day.
+        const passed = [...listed.filter((id) => skipped.has(id)), ...raw.map((j) => j.externalId).filter((id) => !kept.has(id))]
         Object.assign(r, await storeBoard(db, board, rows, fetched, unchanged), { ok: true, fetched, kept: rows.length + unchanged.length })
+        if (readsOneByOne(board)) await db.query('update companies set skipped = $2::jsonb where slug = $1', [board.slug, JSON.stringify({ [`v${EXTRACTOR_VERSION}`]: passed })])
       } catch (e) { r.error = (e as Error).message.slice(0, 200) }
       results.push(r); log(r)
     }

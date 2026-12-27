@@ -216,7 +216,7 @@ export function extractYears(text: string, title = ''): { min: number; max: numb
 /** Title words decide first, because "Senior Engineer, 3+ years" is still a senior role. */
 export function classifyLevel(title: string, minYears: number | null, entry?: 'intern' | 'fresher'): Level | null {
   if (/\bintern(?:ship)?s?\b|\btrainee\b|\bapprentice/i.test(title)) return 'intern'
-  if (/\b(?:senior|sr|(?<!technical )staff|principal|lead|manager|director|head|architect|vp|distinguished|iii|iv|sde[- ]?[34]|l[5-9])\b/i.test(title)) return 'senior'
+  if (/\b(?:senior|sr|(?<!technical )staff|principal|lead|manager|director|head|architect|vp|vice[- ]president|postdoc|distinguished|iii|iv|sde[- ]?[34]|l[5-9])\b/i.test(title)) return 'senior'
   if (/\b(?:graduate|new grad|fresher|campus|entry[- ]level|university)\b/i.test(title) && (minYears ?? 0) <= 1) return 'fresher'
   if (minYears === null) {
     if (entry) return entry
@@ -243,7 +243,7 @@ const FAMILY_RULES: [Family, RegExp][] = [
   ['software', /\bsoftware|\bmanager, engineering\b|\bsde\b|\bsde[- ]?\d|\bdeveloper\b|\bprogrammer|\bmember of technical staff|\bmts\b|\bengineering (?:manager|lead|intern)|\btech(?:nical)? lead|\bengineer\b/i],
 ]
 const CLEARLY_SOFTWARE = /\bsoftware|\bsde\b|\bsde[- ]?\d|\bdeveloper\b|\bprogrammer|\bmember of technical staff|\bfull[- ]?stack|\bback[- ]?end|\bfront[- ]?end|\bdata (?:engineer|scien|analyst)|\bdevops|\bsre\b|\bmachine learning|\bqa\b|\bsdet\b/i
-const NOT_TECH = /\b(?:sales|account (?:executive|manager)|marketing|recruit|talent|legal|counsel|finance|accountant|payroll|hr\b|human resources|people partner|partnerships?|business development|collections?|content writer|copywriter|civil|mechanic(?:al|s)?|electrical|hardware|analog|vlsi|physical design|design verification|digital design|layout|field service|fire safety|bioanalysis|pharma|manufacturing|warehouse associate|field officer|relationship manager|audit|tax|procurement|facilities|executive assistant|customer success manager|product (?:manager|management|marketing)|program manager|designer)\b/i
+const NOT_TECH = /\b(?:sales|account (?:executive|manager)|marketing|recruit|talent|legal|counsel|finance|accountant|payroll|hr\b|human resources|people partner|partnerships?|business development|collections?|content writer|copywriter|civil|mechanic(?:al|s)?|electrical|hardware|analog|vlsi|asic|chip|circuit|nand|ip verification|gpu (?:core|fullchip)|power architecture|industrial engineer|physical design|design verification|digital design|layout|field service|fire safety|bioanalysis|pharma|manufacturing|warehouse associate|field officer|relationship manager|audit|tax|procurement|facilities|executive assistant|customer success manager|product (?:manager|management|marketing)|program manager|designer)\b/i
 
 /** True when a title could just as well be a hardware or lab job. */
 export const isVagueTitle = (title: string) => !CLEARLY_SOFTWARE.test(title)
