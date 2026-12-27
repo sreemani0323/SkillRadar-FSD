@@ -1,11 +1,11 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useDeferredValue, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router'
-import { describe, EARLY_LABEL, matcher, unpack, type JobFilters } from '../../../shared/filter'
+import { describe, EARLY_LABEL, isOld, matcher, OLD_DAYS, unpack, type JobFilters } from '../../../shared/filter'
 import { closure, FAMILIES, LEVELS, SKILL_BY_SLUG, skillName, type Stage } from '../../../shared/taxonomy'
-import { api, ApiError, plural, useAlerts, useAuth, useBoard, useMe, usePageTitle, useSkills, useWatch, type JobDetail } from '../api'
+import { ago, api, ApiError, plural, useAlerts, useAuth, useBoard, useMe, usePageTitle, useSkills, useWatch, type JobDetail } from '../api'
 import { byFit, fitOf, useCatalog } from '../catalog'
-import { Asks, Empty, ErrorNote, JobRow, Loading, place, posted, years } from '../ui'
+import { Asks, Empty, ErrorNote, JobRow, Loading, place, years } from '../ui'
 
 const PAGE = 20
 const wideQuery = matchMedia('(min-width: 60.01rem)')
@@ -46,7 +46,8 @@ function Detail({ id, focus }: { id: number; focus: boolean }) {
       {back}
       <h2 ref={heading} tabIndex={-1}>{job.title}</h2>
       <p className="where"><strong>{job.company}</strong>, {place(job)}</p>
-      <p className="job-facts"><span>{years(job)}</span><span>{posted(job.postedAt)}</span></p>
+      <p className="job-facts"><span>{years(job)}</span><span>Posted {ago(job.postedAt)}</span></p>
+      {!full?.closedAt && isOld(job) && <p className="old-note"><strong>This may be filled already.</strong> {job.company} still lists it, but it went up {ago(job.postedAt)}. Try newer jobs first.</p>}
       {listed && listed.also.length > 0 && <p className="quiet">Also listed for {listed.also.map((a, i) => <span key={a.id}>{i > 0 && ', '}<Link to={`/jobs/${a.id}`}>{a.location}</Link></span>)}</p>}
       {full?.closedAt && <p className="error">This job has closed.</p>}
       <div className="actions stick">
@@ -102,6 +103,7 @@ export default function Jobs() {
     const fits = data?.jobs.filter(matcher(settled)).map((j) => fitOf(j, known))
     return newest ? fits : fits?.sort(byFit) // the catalogue already comes newest first
   }, [data, settled, known, newest])
+  const old = found?.filter((f) => isOld(f.job)).length ?? 0
   const pages = Math.max(1, Math.ceil((found?.length ?? 0) / PAGE))
   const page = Math.min(pages, Math.max(1, Math.floor(Number(params.get('page')) || 1)))
   const shown = found?.slice((page - 1) * PAGE, page * PAGE) ?? []
@@ -135,6 +137,7 @@ export default function Jobs() {
         <ErrorNote error={error} retry={() => void refetch()} />
         {!data && !error && <Loading what="jobs" />}
         {found && <p className="quiet" role="status">{plural(found.length, 'open job')}{skills.length ? !newest && ', best fit first' : <>. <Link to="/">Add your skills</Link> to see which fit.</>}</p>}
+        {old > 0 && <p className="quiet">{old === 1 ? '1 was' : `${old} were`} posted over 3 months ago and may be filled. <button className="link" onClick={() => set('days', String(OLD_DAYS))}>Hide {old === 1 ? 'it' : 'them'}</button></p>}
         {data && <WatchSearch key={query} filters={filters} {...(filters.company ? { company: data.companies.find((c) => c.slug === filters.company)?.name ?? filters.company } : {})} />}
         {found?.length === 0 && <Empty title="No open jobs fit those filters"><button className="button" onClick={() => setParams({})}>Clear filters</button></Empty>}
         <h2 className="sr">Results</h2>

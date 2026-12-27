@@ -137,6 +137,8 @@ mark { padding: .05em .2em; margin: 0 -.05em; background: var(--marker); color: 
 .job a[aria-current] { box-shadow: inset 0 0 0 2px var(--pen) }
 .job .bubble { width: 1.625rem; height: 1.625rem }
 .job-facts { display: flex; flex-wrap: wrap; gap: 0 1.125rem; color: var(--soft) }
+.old { color: var(--alert); font-weight: 650 }
+.old-note { padding: .75rem 1rem; border: 1.5px solid var(--alert); border-radius: 6px }
 .job-list { margin-top: .75rem }
 .job-list[aria-busy=true] { opacity: .55 }
 .jobs { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 2.5rem }

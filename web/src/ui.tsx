@@ -1,7 +1,7 @@
 import { useId, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Link, type To } from 'react-router'
 import { parseSkillList, type JobSkill } from '../../shared/extract'
-import { inReach, type CatalogJob } from '../../shared/filter'
+import { inReach, isOld, type CatalogJob } from '../../shared/filter'
 import { isStrong, judgeable, oneSkillAway, score, units } from '../../shared/match'
 import { closure, SKILLS, skillName } from '../../shared/taxonomy'
 import { ago, plural, useAuth, usePageTitle, useSkills } from './api'
@@ -31,9 +31,6 @@ export const years = (j: Pick<CatalogJob, 'minYears' | 'maxYears'>) => j.minYear
 export const verdict = (score: number, away: string | null, job: Pick<CatalogJob, 'level' | 'minYears'>) => isStrong(score) ? !inReach(job) ? 'Skills fit, asks for more experience' : 'Strong fit' : away ? `1 skill away: ${skillName(away)}` : score >= 0.35 ? 'Partial fit' : 'Not yet'
 
 export const place = (j: { location: string; remote: boolean; cities?: string[] }) => `${j.cities?.join(', ') || j.location}${j.remote && !j.location.startsWith('Remote') ? ' or remote' : ''}`
-/** Boards leave old postings up, and applying to one that was filled long ago is a wasted evening. */
-const STALE_DAYS = 90
-export const posted = (iso: string) => `Posted ${ago(iso)}${Date.now() - Date.parse(iso) > STALE_DAYS * 86_400_000 ? ', may be filled' : ''}`
 
 /** The skills a posting asks for as a sheet to fill in. Tapping an empty one says "I know this". */
 export function Asks({ skills: asked, job }: { skills: JobSkill[]; job: Pick<CatalogJob, 'level' | 'minYears'> }) {
@@ -68,7 +65,7 @@ export function JobRow({ job, score, away, to, current }: { job: CatalogJob; sco
       <div>
         <h3>{job.title}</h3>
         <p>{job.company}, {place(job)}</p>
-        <p className="job-facts"><span>{years(job)}</span><span>{posted(job.postedAt)}</span>{score !== null && <span className={isStrong(score) ? 'yes' : ''}>{verdict(score, away ?? null, job)}</span>}</p>
+        <p className="job-facts"><span>{years(job)}</span><span>Posted {ago(job.postedAt)}</span>{isOld(job) && <span className="old">May be filled</span>}{score !== null && <span className={isStrong(score) ? 'yes' : ''}>{verdict(score, away ?? null, job)}</span>}</p>
       </div>
     </Link></li>
   )

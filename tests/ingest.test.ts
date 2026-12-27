@@ -56,6 +56,14 @@ it('alerts on strong fits for the skills someone has now', async () => {
   expect((await db.query('select title, cardinality(job_ids) as n from notifications where user_id = $1', [u!.id])).rows).toEqual([{ title: '1 new job matches “Fits”', n: 1 }])
 })
 
+it('does not alert on postings that were already old when first seen', async () => {
+  const before = net.state.acme
+  net.state.acme = [...before, { id: 13, title: 'Rust Developer', content: '<h3>Requirements</h3><p>Rust, Linux and Git</p>', days: 200 }]
+  expect(await run()).toMatchObject({ added: 1, notified: 0 })
+  net.state.acme = before
+  await run()
+})
+
 it('merges one opening listed in several cities', async () => {
   const content = '<h3>Requirements</h3><p>Go, Redis and Kafka</p>'
   net.state.acme = [...net.state.acme, { id: 11, title: 'Platform Developer', content, location: 'Pune, India', days: 1 }, { id: 12, title: 'Platform Developer', content, location: 'Chennai, India', days: 2 }]

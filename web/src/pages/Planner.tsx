@@ -1,6 +1,6 @@
 import { useDeferredValue, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Link } from 'react-router'
-import { EARLY_LABEL, matcher, unpack } from '../../../shared/filter'
+import { EARLY_LABEL, isOld, matcher, unpack } from '../../../shared/filter'
 import { LEARN } from '../../../shared/learn'
 import { plan as makePlan, type Plan, type PlanStep } from '../../../shared/match'
 import { closure, FAMILIES, skillName, type Family } from '../../../shared/taxonomy'
@@ -88,6 +88,7 @@ export default function Planner() {
   const best = useMemo(() => [...fits].sort(byFit), [fits])
   const strong = best.filter((f) => f.strong)
   const near = best.filter((f) => f.away)
+  const old = strong.filter((f) => isOld(f.job)).length
   const started = skills.length > 0
   const plan = useMemo(() => started && all ? makePlan(scoped.map((j) => unpack(j.skills)), settled) : null, [started, all, scoped, settled])
 
@@ -119,6 +120,7 @@ export default function Planner() {
         <section className="answer" ref={result} aria-label="Your fit">
           <div className="answer-head">
             <h2 aria-live="polite">{headline}</h2>
+            {old > 0 && !preview && <p>{old === strong.length ? old === 1 ? 'It was' : 'All were' : old === 1 ? '1 was' : `${old} were`} posted over 3 months ago and may be filled.</p>}
             {fresh > 0 && <p>{plural(fresh, 'strong fit')} posted since your last visit.</p>}
           </div>
           <ErrorNote error={catalog.error} retry={() => void catalog.refetch()} />
